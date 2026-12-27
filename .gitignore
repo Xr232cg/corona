@@ -3,6 +3,7 @@
 
 # Log file
 *.log
+repomix-output.md
 
 # BlueJ files
 *.ctxt

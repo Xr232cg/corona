@@ -1,0 +1,200 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.xr232cg.corona"
+4    android:versionCode="1"
+5    android:versionName="0.1.0-phase1" >
+6
+7    <uses-sdk
+7-->INJECTED
+8        android:minSdkVersion="26"
+8-->INJECTED
+9        android:targetSdkVersion="36" />
+9-->INJECTED
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:5:5-67
+11-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:5:22-64
+12    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+12-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:6:5-95
+12-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:6:22-92
+13    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+13-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:7:5-9:47
+13-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:8:9-64
+14
+15    <permission
+15-->[androidx.core:core:1.15.0] C:\Users\David\.gradle\caches\9.6.0\transforms\7eda556e281e02453d117dd5d9b7fb01\transformed\core-1.15.0\AndroidManifest.xml:22:5-24:47
+16        android:name="com.xr232cg.corona.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+16-->[androidx.core:core:1.15.0] C:\Users\David\.gradle\caches\9.6.0\transforms\7eda556e281e02453d117dd5d9b7fb01\transformed\core-1.15.0\AndroidManifest.xml:23:9-81
+17        android:protectionLevel="signature" />
+17-->[androidx.core:core:1.15.0] C:\Users\David\.gradle\caches\9.6.0\transforms\7eda556e281e02453d117dd5d9b7fb01\transformed\core-1.15.0\AndroidManifest.xml:24:9-44
+18
+19    <uses-permission android:name="com.xr232cg.corona.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+19-->[androidx.core:core:1.15.0] C:\Users\David\.gradle\caches\9.6.0\transforms\7eda556e281e02453d117dd5d9b7fb01\transformed\core-1.15.0\AndroidManifest.xml:26:5-97
+19-->[androidx.core:core:1.15.0] C:\Users\David\.gradle\caches\9.6.0\transforms\7eda556e281e02453d117dd5d9b7fb01\transformed\core-1.15.0\AndroidManifest.xml:26:22-94
+20    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+20-->[dev.rikka.shizuku:provider:13.1.5] C:\Users\David\.gradle\caches\9.6.0\transforms\df5ebe7c6fbd39c05ac44ad78acd3f37\transformed\provider-13.1.5\AndroidManifest.xml:8:5-78
+20-->[dev.rikka.shizuku:provider:13.1.5] C:\Users\David\.gradle\caches\9.6.0\transforms\df5ebe7c6fbd39c05ac44ad78acd3f37\transformed\provider-13.1.5\AndroidManifest.xml:8:22-75
+21
+22    <application
+22-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:11:5-55:19
+23        android:allowBackup="true"
+23-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:12:9-35
+24        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+24-->[androidx.core:core:1.15.0] C:\Users\David\.gradle\caches\9.6.0\transforms\7eda556e281e02453d117dd5d9b7fb01\transformed\core-1.15.0\AndroidManifest.xml:28:18-86
+25        android:debuggable="true"
+26        android:extractNativeLibs="false"
+26-->INJECTED
+27        android:icon="@android:drawable/sym_def_app_icon"
+27-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:13:9-58
+28        android:label="Corona Island"
+28-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:14:9-38
+29        android:testOnly="true"
+30        android:theme="@android:style/Theme.Material.NoActionBar" >
+30-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:15:9-66
+31        <activity
+31-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:17:9-24:20
+32            android:name="com.xr232cg.corona.MainActivity"
+32-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:18:13-41
+33            android:exported="true" >
+33-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:19:13-36
+34            <intent-filter>
+34-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:20:13-23:29
+35                <action android:name="android.intent.action.MAIN" />
+35-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:21:17-69
+35-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:21:25-66
+36
+37                <category android:name="android.intent.category.LAUNCHER" />
+37-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:22:17-77
+37-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:22:27-74
+38            </intent-filter>
+39        </activity>
+40
+41        <service
+41-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:26:9-36:19
+42            android:name="com.xr232cg.corona.services.UnifiedAccessibilityService"
+42-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:27:13-65
+43            android:exported="false"
+43-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:28:13-37
+44            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" >
+44-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:29:13-79
+45            <intent-filter>
+45-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:30:13-32:29
+46                <action android:name="android.accessibilityservice.AccessibilityService" />
+46-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:31:17-92
+46-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:31:25-89
+47            </intent-filter>
+48
+49            <meta-data
+49-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:33:13-35:72
+50                android:name="android.accessibilityservice"
+50-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:34:17-60
+51                android:resource="@xml/accessibility_service_config" />
+51-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:35:17-69
+52        </service>
+53        <service
+53-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:38:9-46:19
+54            android:name="com.xr232cg.corona.services.UnifiedNotificationListener"
+54-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:39:13-65
+55            android:exported="false"
+55-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:40:13-37
+56            android:label="Corona Island 通知與媒體監聽"
+56-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:41:13-50
+57            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
+57-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:42:13-87
+58            <intent-filter>
+58-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:43:13-45:29
+59                <action android:name="android.service.notification.NotificationListenerService" />
+59-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:44:17-99
+59-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:44:25-96
+60            </intent-filter>
+61        </service>
+62
+63        <provider
+63-->INJECTED
+64            android:name="rikka.shizuku.ShizukuProvider"
+64-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:49:13-57
+65            android:authorities="com.xr232cg.corona.shizuku"
+65-->INJECTED
+66            android:enabled="true"
+66-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:51:13-35
+67            android:exported="true"
+67-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:52:13-36
+68            android:multiprocess="false"
+68-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:53:13-41
+69            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+69-->C:\Users\David\Desktop\code\corona\app\src\main\AndroidManifest.xml:54:13-79
+70        <provider
+70-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+71            android:name="androidx.startup.InitializationProvider"
+71-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+72            android:authorities="com.xr232cg.corona.androidx-startup"
+72-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+73            android:exported="false" >
+73-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+74            <meta-data
+74-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+75                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+75-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+76                android:value="androidx.startup" />
+76-->[androidx.emoji2:emoji2:1.3.0] C:\Users\David\.gradle\caches\9.6.0\transforms\1ae7d25900ca84ba9cdd0aa4c0e669d8\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+77            <meta-data
+77-->[androidx.lifecycle:lifecycle-process:2.8.3] C:\Users\David\.gradle\caches\9.6.0\transforms\878515153253d93527012ca068929f31\transformed\lifecycle-process-2.8.3\AndroidManifest.xml:29:13-31:52
+78                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+78-->[androidx.lifecycle:lifecycle-process:2.8.3] C:\Users\David\.gradle\caches\9.6.0\transforms\878515153253d93527012ca068929f31\transformed\lifecycle-process-2.8.3\AndroidManifest.xml:30:17-78
+79                android:value="androidx.startup" />
+79-->[androidx.lifecycle:lifecycle-process:2.8.3] C:\Users\David\.gradle\caches\9.6.0\transforms\878515153253d93527012ca068929f31\transformed\lifecycle-process-2.8.3\AndroidManifest.xml:31:17-49
+80            <meta-data
+80-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
+81                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+81-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
+82                android:value="androidx.startup" />
+82-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
+83        </provider>
+84
+85        <meta-data
+85-->[dev.rikka.shizuku:provider:13.1.5] C:\Users\David\.gradle\caches\9.6.0\transforms\df5ebe7c6fbd39c05ac44ad78acd3f37\transformed\provider-13.1.5\AndroidManifest.xml:11:9-13:36
+86            android:name="moe.shizuku.client.V3_SUPPORT"
+86-->[dev.rikka.shizuku:provider:13.1.5] C:\Users\David\.gradle\caches\9.6.0\transforms\df5ebe7c6fbd39c05ac44ad78acd3f37\transformed\provider-13.1.5\AndroidManifest.xml:12:13-57
+87            android:value="true" />
+87-->[dev.rikka.shizuku:provider:13.1.5] C:\Users\David\.gradle\caches\9.6.0\transforms\df5ebe7c6fbd39c05ac44ad78acd3f37\transformed\provider-13.1.5\AndroidManifest.xml:13:13-33
+88
+89        <receiver
+89-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
+90            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+90-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
+91            android:directBootAware="false"
+91-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
+92            android:enabled="true"
+92-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
+93            android:exported="true"
+93-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
+94            android:permission="android.permission.DUMP" >
+94-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
+95            <intent-filter>
+95-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
+96                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+96-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
+96-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
+97            </intent-filter>
+98            <intent-filter>
+98-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
+99                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+99-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
+99-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
+100            </intent-filter>
+101            <intent-filter>
+101-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
+102                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+102-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
+102-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
+103            </intent-filter>
+104            <intent-filter>
+104-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
+105                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+105-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
+105-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\David\.gradle\caches\9.6.0\transforms\4d9476da0d32b02b953a2db16c311ae6\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
+106            </intent-filter>
+107        </receiver>
+108    </application>
+109
+110</manifest>

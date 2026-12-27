@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.xr232cg.corona"
     android:versionCode="1"
-    android:versionName="0.1.0-phase1" >
+    android:versionName="0.3.2-phase3b" >
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -10,6 +10,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <permission
@@ -26,7 +27,7 @@
         android:extractNativeLibs="false"
         android:icon="@android:drawable/sym_def_app_icon"
         android:label="Corona Island"
-        android:testOnly="true"
+        android:localeConfig="@xml/locale_config"
         android:theme="@android:style/Theme.Material.NoActionBar" >
         <activity
             android:name="com.xr232cg.corona.MainActivity"

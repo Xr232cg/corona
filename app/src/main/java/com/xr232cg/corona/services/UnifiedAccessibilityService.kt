@@ -3,6 +3,7 @@ package com.xr232cg.corona.services
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -18,6 +19,8 @@ import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.data.IslandConfigStore
 import com.xr232cg.corona.island.DynamicIslandView
+import com.xr232cg.corona.island.EdgeLightingView
+import com.xr232cg.corona.island.EnergyRingView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,19 +30,25 @@ import kotlinx.coroutines.launch
 
 class UnifiedAccessibilityService : AccessibilityService() {
 
+    private data class CutoutMetrics(val widthPx: Int, val topPx: Int, val bottomPx: Int)
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var windowManager: WindowManager
     private lateinit var configStore: IslandConfigStore
 
     private var islandView: DynamicIslandView? = null
     private var islandParams: WindowManager.LayoutParams? = null
+    private var energyRingView: EnergyRingView? = null
+    private var energyRingParams: WindowManager.LayoutParams? = null
+    private var edgeLightingView: EdgeLightingView? = null
+    private var edgeLightingParams: WindowManager.LayoutParams? = null
     private var currentConfig = IslandConfig()
 
     private var didSuppressHeadsUp = false
     private var wasHeadsUpEnabledBeforeSuppress = true
 
     private var baseOffsetXPx = 0
-    private var lastXDeltaPx = 0
+    private var lastSplitXOffsetPx = 0
     private var isLandscape = false
     private var isFullscreen = false
     private var lastFullscreenCheckMs = 0L
@@ -52,6 +61,8 @@ class UnifiedAccessibilityService : AccessibilityService() {
         isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         mountDynamicIsland()
+        mountEnergyRing()
+        mountEdgeLighting()
         registerSystemReceiver()
         observeConfig()
         observeEventBus()
@@ -78,11 +89,11 @@ class UnifiedAccessibilityService : AccessibilityService() {
 
         val view = DynamicIslandView(
             context = this,
-            onSizeChanged = { w, h, xDeltaPx ->
-                lastXDeltaPx = xDeltaPx
+            onSizeChanged = { w, h, splitXOffsetPx ->
+                lastSplitXOffsetPx = splitXOffsetPx
                 params.width = w
                 params.height = h
-                params.x = baseOffsetXPx + xDeltaPx
+                params.x = computeClampedX(w, splitXOffsetPx)
                 if (islandView?.isAttachedToWindow == true) {
                     windowManager.updateViewLayout(islandView, params)
                 }
@@ -103,11 +114,130 @@ class UnifiedAccessibilityService : AccessibilityService() {
         islandParams = params
         islandView = view
         windowManager.addView(view, params)
+        view.post {
+            val metrics = resolveCutoutMetrics(view)
+            view.updateCutoutMetrics(metrics.widthPx, metrics.bottomPx, params.y)
+            updateEnergyRingLayout(metrics)
+        }
+    }
+
+    private fun mountEnergyRing() {
+        val ringSize = dpToPx(40f)
+        val params = WindowManager.LayoutParams(
+            ringSize,
+            ringSize,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        val view = EnergyRingView(this).apply {
+            visibility = View.GONE
+        }
+        energyRingParams = params
+        energyRingView = view
+        windowManager.addView(view, params)
+    }
+
+    private fun mountEdgeLighting() {
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        val view = EdgeLightingView(this)
+        edgeLightingParams = params
+        edgeLightingView = view
+        windowManager.addView(view, params)
+    }
+
+    private fun updateEnergyRingLayout(metrics: CutoutMetrics) {
+        val view = energyRingView ?: return
+        val params = energyRingParams ?: return
+        view.updateThicknessDp(currentConfig.energyRingThicknessDp)
+        val extra = dpToPx(currentConfig.energyRingThicknessDp * 2f + 6f)
+        val ringSize = maxOf(metrics.widthPx, dpToPx(28f)) + extra
+        params.width = ringSize
+        params.height = ringSize
+        params.x = dpToPx(currentConfig.offsetX)
+        params.y = if (metrics.topPx > 0) {
+            ((metrics.topPx + metrics.bottomPx - ringSize) / 2).coerceAtLeast(0)
+        } else {
+            maxOf(dpToPx(currentConfig.offsetY), metrics.bottomPx - ringSize + dpToPx(2f)).coerceAtLeast(0)
+        }
+        if (view.isAttachedToWindow) {
+            windowManager.updateViewLayout(view, params)
+        }
+    }
+
+    private fun computeClampedX(totalWidthPx: Int, splitXOffsetPx: Int): Int {
+        val targetX = baseOffsetXPx + splitXOffsetPx
+        val screenWidthPx = resources.displayMetrics.widthPixels
+        val maxAbsX = ((screenWidthPx - totalWidthPx) / 2).coerceAtLeast(0)
+        return targetX.coerceIn(-maxAbsX, maxAbsX)
+    }
+
+    private fun resolveCutoutMetrics(view: View?): CutoutMetrics {
+        val defaultWidth = dpToPx(36f)
+        val defaultBottom = maxOf(statusBarHeightPx(), dpToPx(38f))
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val cutout = windowManager.currentWindowMetrics.windowInsets.displayCutout
+            if (cutout != null) {
+                val rect = cutout.boundingRectTop
+                val w = if (rect.width() > 0) rect.width() else defaultWidth
+                val t = rect.top.coerceAtLeast(0)
+                val b = if (rect.bottom > 0) rect.bottom else maxOf(cutout.safeInsetTop, defaultBottom)
+                return CutoutMetrics(w, t, b)
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val cutout = view?.rootWindowInsets?.displayCutout
+            if (cutout != null) {
+                val rect = cutout.boundingRectTop
+                val w = if (rect.width() > 0) rect.width() else defaultWidth
+                val t = rect.top.coerceAtLeast(0)
+                val b = if (rect.bottom > 0) rect.bottom else maxOf(cutout.safeInsetTop, defaultBottom)
+                return CutoutMetrics(w, t, b)
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val cutout = view?.rootWindowInsets?.displayCutout
+            if (cutout != null) {
+                val b = maxOf(cutout.safeInsetTop, defaultBottom)
+                return CutoutMetrics(defaultWidth, 0, b)
+            }
+        }
+        return CutoutMetrics(defaultWidth, 0, defaultBottom)
+    }
+
+    private fun statusBarHeightPx(): Int {
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resId > 0) resources.getDimensionPixelSize(resId) else 0
     }
 
     private fun registerSystemReceiver() {
         val receiver = SystemEventReceiver {
             currentConfig.islandEnabled && currentConfig.hardwareFeedbackEnabled
+        }.apply {
+            initInitialStates(this@UnifiedAccessibilityService)
         }
         systemEventReceiver = receiver
         ContextCompat.registerReceiver(
@@ -133,21 +263,27 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 val view = islandView ?: return@collectLatest
 
                 baseOffsetXPx = dpToPx(cfg.offsetX)
-                params.x = baseOffsetXPx + lastXDeltaPx
                 params.y = dpToPx(cfg.offsetY)
 
                 if (!cfg.islandEnabled) {
                     view.forceIdleAndClose()
                     view.visibility = View.GONE
+                    energyRingView?.visibility = View.GONE
+                    edgeLightingView?.stopEffect()
                     restoreHeadsUpIfNeeded()
                     return@collectLatest
                 }
 
+                val metrics = resolveCutoutMetrics(view)
+                view.updateCutoutMetrics(metrics.widthPx, metrics.bottomPx, params.y)
                 view.applyConfig(cfg, notifySizeChanged = false)
-                params.width = view.currentTotalWidthPxValue()
+                updateEnergyRingLayout(metrics)
+
+                val totalW = view.currentTotalWidthPxValue()
+                lastSplitXOffsetPx = view.currentSplitXOffsetPxValue()
+                params.width = totalW
                 params.height = view.currentHeightPxValue()
-                lastXDeltaPx = view.currentXDeltaPxValue()
-                params.x = baseOffsetXPx + lastXDeltaPx
+                params.x = computeClampedX(totalW, lastSplitXOffsetPx)
 
                 updateIslandVisibility()
                 if (view.isAttachedToWindow) {
@@ -158,12 +294,24 @@ class UnifiedAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun updateIslandVisibility() {
-        val view = islandView ?: return
-        val shouldHide = !currentConfig.islandEnabled ||
+    private fun isAvoidanceHidden(): Boolean {
+        return !currentConfig.islandEnabled ||
             (currentConfig.hideInLandscapeEnabled && isLandscape) ||
             (currentConfig.hideInFullscreenEnabled && isFullscreen)
+    }
+
+    private fun updateIslandVisibility() {
+        val view = islandView ?: return
+        val shouldHide = isAvoidanceHidden()
         view.visibility = if (shouldHide) View.GONE else View.VISIBLE
+        energyRingView?.visibility = if (!shouldHide && currentConfig.energyRingEnabled) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        if (shouldHide || !currentConfig.edgeLightingEnabled) {
+            edgeLightingView?.stopEffect()
+        }
         CoronaEventBus.updateLandscapeOrFullscreen(shouldHide)
     }
 
@@ -202,11 +350,33 @@ class UnifiedAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             CoronaEventBus.systemEventToast.collectLatest { toast ->
                 islandView?.updateSystemToast(toast)
+                if (toast != null && currentConfig.edgeLightingEnabled && !isAvoidanceHidden()) {
+                    CoronaEventBus.triggerEdgeLight(toast.accentColor)
+                }
             }
         }
         serviceScope.launch {
             CoronaEventBus.activeNotification.collectLatest { payload ->
                 islandView?.updateNotification(payload)
+                if (payload != null && currentConfig.edgeLightingEnabled &&
+                    currentConfig.notificationModuleEnabled && !isAvoidanceHidden()
+                ) {
+                    CoronaEventBus.triggerEdgeLight(Color.parseColor("#0A84FF"))
+                }
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.batteryState.collectLatest { state ->
+                energyRingView?.updateBatteryState(state)
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.edgeLightEvent.collectLatest { event ->
+                if (event != null && currentConfig.edgeLightingEnabled && !isAvoidanceHidden()) {
+                    edgeLightingView?.startEffect(event.color, currentConfig.edgeLightingDurationMs) {
+                        CoronaEventBus.clearEdgeLight(event.id)
+                    }
+                }
             }
         }
     }
@@ -214,6 +384,13 @@ class UnifiedAccessibilityService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val view = islandView
+        val params = islandParams
+        if (view != null && params != null) {
+            val metrics = resolveCutoutMetrics(view)
+            view.updateCutoutMetrics(metrics.widthPx, metrics.bottomPx, params.y)
+            updateEnergyRingLayout(metrics)
+        }
         updateIslandVisibility()
     }
 
@@ -260,6 +437,8 @@ class UnifiedAccessibilityService : AccessibilityService() {
         restoreHeadsUpIfNeeded()
         serviceScope.cancel()
         islandView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+        energyRingView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+        edgeLightingView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
     }
 
     private fun dpToPx(dp: Float): Int =

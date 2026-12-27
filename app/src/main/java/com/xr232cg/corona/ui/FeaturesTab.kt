@@ -3,6 +3,7 @@ package com.xr232cg.corona.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -21,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.xr232cg.corona.R
 import com.xr232cg.corona.core.data.IslandConfig
+import com.xr232cg.corona.core.i18n.CoronaLocale
 import com.xr232cg.corona.services.ShizukuBridge
 
 @Composable
@@ -29,7 +33,10 @@ fun FeaturesTab(
     config: IslandConfig,
     writeSecureGranted: Boolean,
     shizukuAvailable: Boolean,
+    bluetoothConnectGranted: Boolean,
     onShizukuGranted: (Boolean) -> Unit,
+    onRequestBluetoothPermission: () -> Unit,
+    onLanguageSelected: (String) -> Unit,
     onUpdateConfig: (IslandConfig) -> Unit
 ) {
     val context = LocalContext.current
@@ -43,16 +50,26 @@ fun FeaturesTab(
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("媒體控制", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    context.getString(R.string.features_media_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 ToggleRow(
-                    title = "啟用媒體控制",
-                    subtitle = "顯示正在播放的專輯封面、進度條與播放控制",
+                    title = context.getString(R.string.features_media_enable),
+                    subtitle = context.getString(R.string.features_media_enable_sub),
                     checked = config.mediaModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(mediaModuleEnabled = it)) }
                 )
                 ToggleRow(
-                    title = "顯示輸出裝置與聲音面板按鍵",
-                    subtitle = "在媒體展開卡片右上角顯示快速切換輸出與音量按鍵",
+                    title = context.getString(R.string.features_media_blur),
+                    subtitle = context.getString(R.string.features_media_blur_sub),
+                    checked = config.mediaBlurBackgroundEnabled,
+                    enabled = config.mediaModuleEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(mediaBlurBackgroundEnabled = it)) }
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_media_output),
+                    subtitle = context.getString(R.string.features_media_output_sub),
                     checked = config.mediaOutputButtonEnabled,
                     enabled = config.mediaModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(mediaOutputButtonEnabled = it)) }
@@ -62,22 +79,121 @@ fun FeaturesTab(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("通知彈窗", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    context.getString(R.string.features_activities_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 ToggleRow(
-                    title = "啟用通知彈窗",
-                    subtitle = "收到高優先級通知時於動態島自動展開",
+                    title = context.getString(R.string.features_activities_enable),
+                    subtitle = context.getString(R.string.features_activities_enable_sub),
+                    checked = config.ongoingActivitiesEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(ongoingActivitiesEnabled = it)) }
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_split_enable),
+                    subtitle = context.getString(R.string.features_split_enable_sub),
+                    checked = config.splitIslandEnabled,
+                    enabled = config.ongoingActivitiesEnabled || config.mediaModuleEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(splitIslandEnabled = it)) }
+                )
+                Text(
+                    context.getString(R.string.features_split_side),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isLeft = config.splitPillSide == "LEFT"
+                    if (isLeft) {
+                        Button(onClick = {}) { Text(context.getString(R.string.features_split_left)) }
+                        OutlinedButton(
+                            enabled = config.splitIslandEnabled,
+                            onClick = { onUpdateConfig(config.copy(splitPillSide = "RIGHT")) }
+                        ) { Text(context.getString(R.string.features_split_right)) }
+                    } else {
+                        OutlinedButton(
+                            enabled = config.splitIslandEnabled,
+                            onClick = { onUpdateConfig(config.copy(splitPillSide = "LEFT")) }
+                        ) { Text(context.getString(R.string.features_split_left)) }
+                        Button(onClick = {}) { Text(context.getString(R.string.features_split_right)) }
+                    }
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    context.getString(R.string.features_hardware_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_hardware_enable),
+                    subtitle = context.getString(R.string.features_hardware_enable_sub),
+                    checked = config.hardwareFeedbackEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(hardwareFeedbackEnabled = it)) }
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Text(
+                        context.getString(
+                            if (bluetoothConnectGranted) R.string.features_bt_granted
+                            else R.string.features_bt_denied
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!bluetoothConnectGranted) {
+                        OutlinedButton(onClick = onRequestBluetoothPermission) {
+                            Text(context.getString(R.string.features_bt_btn))
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    context.getString(R.string.features_avoidance_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_hide_fullscreen),
+                    subtitle = context.getString(R.string.features_hide_fullscreen_sub),
+                    checked = config.hideInFullscreenEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(hideInFullscreenEnabled = it)) }
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_hide_landscape),
+                    subtitle = context.getString(R.string.features_hide_landscape_sub),
+                    checked = config.hideInLandscapeEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(hideInLandscapeEnabled = it)) }
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    context.getString(R.string.features_notif_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_notif_enable),
+                    subtitle = context.getString(R.string.features_notif_enable_sub),
                     checked = config.notificationModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(notificationModuleEnabled = it)) }
                 )
                 ToggleRow(
-                    title = "顯示快速回覆與已讀按鈕",
-                    subtitle = "支援 RemoteInput 直接回覆與標記已讀",
+                    title = context.getString(R.string.features_notif_reply),
+                    subtitle = context.getString(R.string.features_notif_reply_sub),
                     checked = config.notificationQuickReplyEnabled,
                     enabled = config.notificationModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(notificationQuickReplyEnabled = it)) }
                 )
                 ConfigSlider(
-                    label = "通知展開停留時間 (${config.notificationDurationSec} 秒)",
+                    label = context.getString(
+                        R.string.features_notif_duration,
+                        config.notificationDurationSec
+                    ),
                     value = config.notificationDurationSec.toFloat(),
                     range = 2f..15f,
                     steps = 12
@@ -89,15 +205,54 @@ fun FeaturesTab(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("系統整合（進階）", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "透過 WRITE_SECURE_SETTINGS 關閉系統原生 Heads-up 橫幅，避免與動態島通知重疊；停用無障礙服務或總開關時自動還原。",
+                    context.getString(R.string.features_language_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    context.getString(R.string.features_language_sub),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LanguageChip(
+                        label = context.getString(R.string.lang_system),
+                        selected = config.appLanguage == CoronaLocale.MODE_SYSTEM,
+                        onClick = { onLanguageSelected(CoronaLocale.MODE_SYSTEM) }
+                    )
+                    LanguageChip(
+                        label = context.getString(R.string.lang_zh_tw),
+                        selected = config.appLanguage == CoronaLocale.MODE_ZH_TW,
+                        onClick = { onLanguageSelected(CoronaLocale.MODE_ZH_TW) }
+                    )
+                    LanguageChip(
+                        label = context.getString(R.string.lang_en),
+                        selected = config.appLanguage == CoronaLocale.MODE_EN,
+                        onClick = { onLanguageSelected(CoronaLocale.MODE_EN) }
+                    )
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "WRITE_SECURE_SETTINGS：${if (writeSecureGranted) "已授權" else "未授權"}" +
-                        "  |  Shizuku：${if (shizukuAvailable) "可用" else "未啟動/未安裝"}",
+                    context.getString(R.string.features_advanced_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    context.getString(R.string.features_advanced_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val secStatus = context.getString(
+                    if (writeSecureGranted) R.string.status_granted else R.string.status_not_granted
+                )
+                val shizukuStatus = context.getString(
+                    if (shizukuAvailable) R.string.status_available else R.string.status_unavailable
+                )
+                Text(
+                    context.getString(R.string.features_advanced_status, secStatus, shizukuStatus),
                     style = MaterialTheme.typography.bodySmall
                 )
 
@@ -108,31 +263,50 @@ fun FeaturesTab(
                             if (ShizukuBridge.isShizukuPermissionGranted()) {
                                 val granted = ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
                                 onShizukuGranted(granted)
-                                val msg = if (granted) "授權成功" else "Shizuku 授權失敗"
+                                val msg = context.getString(
+                                    if (granted) R.string.features_shizuku_ok else R.string.features_shizuku_fail
+                                )
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             } else {
                                 ShizukuBridge.requestShizukuPermission()
                             }
                         }
-                    ) { Text("Shizuku 一鍵授權") }
+                    ) { Text(context.getString(R.string.features_shizuku_btn)) }
 
                     OutlinedButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val cmd = ShizukuBridge.adbGrantCommand(context)
                             cm.setPrimaryClip(ClipData.newPlainText("ADB Command", cmd))
-                            Toast.makeText(context, "已複製 ADB 指令", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.features_adb_copied),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
-                    ) { Text("複製 ADB 指令") }
+                    ) { Text(context.getString(R.string.features_adb_btn)) }
                 }
 
                 ToggleRow(
-                    title = "隱藏系統懸浮通知（Heads-up）",
+                    title = context.getString(R.string.features_suppress_headsup),
                     checked = config.suppressSystemHeadsUp,
                     enabled = writeSecureGranted,
                     onCheckedChange = { onUpdateConfig(config.copy(suppressSystemHeadsUp = it)) }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LanguageChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    if (selected) {
+        FilledTonalButton(onClick = onClick) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick) { Text(label) }
     }
 }

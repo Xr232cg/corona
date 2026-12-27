@@ -228,6 +228,8 @@ class UnifiedMediaMonitor(private val context: Context) : MediaControlDelegate {
         val playbackState = controller.playbackState
         val metadata = controller.metadata
         val isPlaying = playbackState?.state == PlaybackState.STATE_PLAYING
+        val isBuffering = playbackState?.state == PlaybackState.STATE_BUFFERING ||
+            playbackState?.state == PlaybackState.STATE_CONNECTING
         val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
             ?: ""
@@ -278,13 +280,15 @@ class UnifiedMediaMonitor(private val context: Context) : MediaControlDelegate {
             MediaState(
                 hasActiveSession = true,
                 isPlaying = isPlaying,
+                isBuffering = isBuffering,
                 title = title,
                 artist = artist,
                 albumArt = resolvedArt,
                 durationMs = durationMs,
                 positionMs = positionMs,
                 packageName = pkg,
-                sessionCount = controllers.size
+                sessionCount = controllers.size,
+                sessionActivity = controller.sessionActivity
             )
         )
 

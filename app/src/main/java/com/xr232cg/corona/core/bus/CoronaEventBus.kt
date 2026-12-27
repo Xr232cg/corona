@@ -12,13 +12,15 @@ import kotlinx.coroutines.flow.asStateFlow
 data class MediaState(
     val hasActiveSession: Boolean = false,
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val title: String = "",
     val artist: String = "",
     val albumArt: Bitmap? = null,
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val packageName: String = "",
-    val sessionCount: Int = 0
+    val sessionCount: Int = 0,
+    val sessionActivity: PendingIntent? = null
 )
 
 data class NotificationReplyAction(
@@ -35,9 +37,22 @@ data class NotificationPayload(
     val text: String,
     val postTime: Long,
     val appIcon: Bitmap? = null,
+    val bigPicture: Bitmap? = null,
+    val isScreenshot: Boolean = false,
     val replyAction: NotificationReplyAction? = null,
     val markReadIntent: PendingIntent? = null,
     val contentIntent: PendingIntent? = null
+)
+
+data class BatteryState(
+    val levelPct: Int = 100,
+    val isCharging: Boolean = false,
+    val isFastCharging: Boolean = false
+)
+
+data class EdgeLightEvent(
+    val id: Long,
+    val color: Int
 )
 
 interface MediaControlDelegate {
@@ -67,6 +82,12 @@ object CoronaEventBus {
 
     private val _isLandscapeOrFullscreen = MutableStateFlow(false)
     val isLandscapeOrFullscreen: StateFlow<Boolean> = _isLandscapeOrFullscreen.asStateFlow()
+
+    private val _batteryState = MutableStateFlow(BatteryState())
+    val batteryState: StateFlow<BatteryState> = _batteryState.asStateFlow()
+
+    private val _edgeLightEvent = MutableStateFlow<EdgeLightEvent?>(null)
+    val edgeLightEvent: StateFlow<EdgeLightEvent?> = _edgeLightEvent.asStateFlow()
 
     @Volatile
     var mediaControlDelegate: MediaControlDelegate? = null
@@ -123,5 +144,23 @@ object CoronaEventBus {
 
     fun updateLandscapeOrFullscreen(hidden: Boolean) {
         _isLandscapeOrFullscreen.value = hidden
+    }
+
+    fun updateBatteryState(state: BatteryState) {
+        _batteryState.value = state
+    }
+
+    fun triggerEdgeLight(color: Int) {
+        _edgeLightEvent.value = EdgeLightEvent(
+            id = System.nanoTime(),
+            color = color
+        )
+    }
+
+    fun clearEdgeLight(id: Long? = null) {
+        val current = _edgeLightEvent.value ?: return
+        if (id == null || current.id == id) {
+            _edgeLightEvent.value = null
+        }
     }
 }

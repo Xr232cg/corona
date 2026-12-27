@@ -12,8 +12,12 @@ import android.graphics.Color
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import com.xr232cg.corona.R
+import com.xr232cg.corona.core.bus.BatteryState
 import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.model.SystemEventToast
 
@@ -25,7 +29,33 @@ class SystemEventReceiver(
     private var lastRingerMode: Int? = null
     private var lastInterruptionFilter: Int? = null
     private var lastAirplaneMode: Boolean? = null
+
+    private var lastRingerTriggerMs = 0L
+    private var lastDndTriggerMs = 0L
+    private var lastAirplaneTriggerMs = 0L
     private var toastIdCounter = 0L
+
+    fun initInitialStates(context: Context) {
+        val batteryIntent = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        lastPowerConnected = batteryIntent?.let {
+            it.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        }
+        publishBatteryState(batteryIntent)
+
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        lastRingerMode = am?.ringerMode
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        lastInterruptionFilter = nm?.currentInterruptionFilter
+
+        lastAirplaneMode = Settings.Global.getInt(
+            context.contentResolver,
+            Settings.Global.AIRPLANE_MODE_ON,
+            0
+        ) != 0
+    }
 
     fun createIntentFilter(): IntentFilter = IntentFilter().apply {
         addAction(Intent.ACTION_POWER_CONNECTED)
@@ -45,6 +75,7 @@ class SystemEventReceiver(
             Intent.ACTION_POWER_CONNECTED -> handlePowerChanged(context, connected = true, batteryIntent = null)
             Intent.ACTION_POWER_DISCONNECTED -> handlePowerChanged(context, connected = false, batteryIntent = null)
             Intent.ACTION_BATTERY_CHANGED -> {
+                publishBatteryState(intent)
                 val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
                 if (lastPowerConnected != null && lastPowerConnected != plugged) {
                     handlePowerChanged(context, connected = plugged, batteryIntent = intent)
@@ -74,26 +105,44 @@ class SystemEventReceiver(
             val currentUa = bmIntent?.getIntExtra("max_charging_current", 0) ?: 0
             val voltageUv = bmIntent?.getIntExtra("max_charging_voltage", 0) ?: 0
             val watts = computeChargingWatts(currentUa, voltageUv)
-            val title = when {
-                watts >= 25.0 -> "超快速充電中"
-                watts >= 15.0 -> "快速充電中"
-                else -> "充電中"
+            val titleRes = when {
+                watts >= 25.0 -> R.string.toast_super_fast_charging
+                watts >= 15.0 -> R.string.toast_fast_charging
+                else -> R.string.toast_charging
             }
             val subtitle = if (pct >= 0) "$pct%" else ""
             postToast(
-                title = title,
-                subtitle = subtitle,
+                titleRes = titleRes,
+                subtitleText = subtitle,
                 accentColor = Color.parseColor("#34C759"),
                 iconRes = android.R.drawable.ic_lock_idle_charging
             )
         } else {
             postToast(
-                title = "已拔除充電器",
-                subtitle = if (pct >= 0) "$pct%" else "",
+                titleRes = R.string.toast_charger_disconnected,
+                subtitleText = if (pct >= 0) "$pct%" else "",
                 accentColor = Color.parseColor("#FF9500"),
                 iconRes = android.R.drawable.ic_lock_idle_low_battery
             )
         }
+    }
+
+    private fun publishBatteryState(bmIntent: Intent?) {
+        bmIntent ?: return
+        val level = bmIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = bmIntent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val pct = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 100
+        val plugged = bmIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val currentUa = bmIntent.getIntExtra("max_charging_current", 0)
+        val voltageUv = bmIntent.getIntExtra("max_charging_voltage", 0)
+        val watts = computeChargingWatts(currentUa, voltageUv)
+        CoronaEventBus.updateBatteryState(
+            BatteryState(
+                levelPct = pct,
+                isCharging = plugged,
+                isFastCharging = plugged && watts >= 15.0
+            )
+        )
     }
 
     private fun computeChargingWatts(currentUa: Int, voltageRaw: Int): Double {
@@ -111,27 +160,30 @@ class SystemEventReceiver(
             return
         }
         if (mode == lastRingerMode) return
+        val now = SystemClock.uptimeMillis()
         lastRingerMode = mode
+        if (now - lastRingerTriggerMs < 500L) return
+        lastRingerTriggerMs = now
         if (!isFeedbackEnabled()) return
 
-        val (title, color, icon) = when (mode) {
+        val (titleRes, color, icon) = when (mode) {
             AudioManager.RINGER_MODE_SILENT -> Triple(
-                "靜音模式",
+                R.string.toast_ringer_silent,
                 Color.parseColor("#FF453A"),
                 android.R.drawable.ic_lock_silent_mode
             )
             AudioManager.RINGER_MODE_VIBRATE -> Triple(
-                "震動模式",
+                R.string.toast_ringer_vibrate,
                 Color.parseColor("#FF9F0A"),
                 android.R.drawable.ic_lock_silent_mode
             )
             else -> Triple(
-                "響鈴模式",
+                R.string.toast_ringer_normal,
                 Color.parseColor("#34C759"),
                 android.R.drawable.ic_lock_silent_mode_off
             )
         }
-        postToast(title = title, subtitle = "", accentColor = color, iconRes = icon)
+        postToast(titleRes = titleRes, accentColor = color, iconRes = icon)
     }
 
     private fun handleInterruptionFilter(context: Context) {
@@ -141,14 +193,20 @@ class SystemEventReceiver(
             lastInterruptionFilter = filter
             return
         }
-        if (filter == lastInterruptionFilter) return
+        val prevDndOn = lastInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        val dndOn = filter != NotificationManager.INTERRUPTION_FILTER_ALL
+        if (filter == lastInterruptionFilter || prevDndOn == dndOn) {
+            lastInterruptionFilter = filter
+            return
+        }
+        val now = SystemClock.uptimeMillis()
         lastInterruptionFilter = filter
+        if (now - lastDndTriggerMs < 500L) return
+        lastDndTriggerMs = now
         if (!isFeedbackEnabled()) return
 
-        val dndOn = filter != NotificationManager.INTERRUPTION_FILTER_ALL
         postToast(
-            title = if (dndOn) "勿擾模式已開啟" else "勿擾模式已關閉",
-            subtitle = "",
+            titleRes = if (dndOn) R.string.toast_dnd_on else R.string.toast_dnd_off,
             accentColor = if (dndOn) Color.parseColor("#BF5AF2") else Color.parseColor("#8E8E93"),
             iconRes = android.R.drawable.ic_popup_reminder
         )
@@ -164,12 +222,14 @@ class SystemEventReceiver(
             return
         }
         if (enabled == lastAirplaneMode) return
+        val now = SystemClock.uptimeMillis()
         lastAirplaneMode = enabled
+        if (now - lastAirplaneTriggerMs < 500L) return
+        lastAirplaneTriggerMs = now
         if (!isFeedbackEnabled()) return
 
         postToast(
-            title = if (enabled) "飛航模式已開啟" else "飛航模式已關閉",
-            subtitle = "",
+            titleRes = if (enabled) R.string.toast_airplane_on else R.string.toast_airplane_off,
             accentColor = if (enabled) Color.parseColor("#FF9F0A") else Color.parseColor("#0A84FF"),
             iconRes = android.R.drawable.ic_dialog_info
         )
@@ -180,15 +240,18 @@ class SystemEventReceiver(
         if (!hasBluetoothConnectPermission(context)) return
 
         val device = extractBluetoothDevice(intent) ?: return
-        val name = runCatching { device.name }.getOrNull().orEmpty().ifBlank { "藍牙裝置" }
+        val name = runCatching { device.name }.getOrNull().orEmpty()
         val battery = if (connected) readBluetoothBattery(device, intent) else -1
-        val subtitle = when {
-            connected && battery in 0..100 -> "$name · $battery%"
-            else -> name
+        val subtitleText = when {
+            name.isNotBlank() && connected && battery in 0..100 -> "$name · $battery%"
+            name.isNotBlank() -> name
+            connected && battery in 0..100 -> "$battery%"
+            else -> ""
         }
         postToast(
-            title = if (connected) "藍牙已連線" else "藍牙已中斷",
-            subtitle = subtitle,
+            titleRes = if (connected) R.string.toast_bt_connected else R.string.toast_bt_disconnected,
+            subtitleRes = if (subtitleText.isBlank()) R.string.toast_bt_device_default else 0,
+            subtitleText = subtitleText,
             accentColor = if (connected) Color.parseColor("#0A84FF") else Color.parseColor("#8E8E93"),
             iconRes = android.R.drawable.stat_sys_data_bluetooth
         )
@@ -201,10 +264,11 @@ class SystemEventReceiver(
         val device = extractBluetoothDevice(intent) ?: return
         val battery = readBluetoothBattery(device, intent)
         if (battery !in 0..100) return
-        val name = runCatching { device.name }.getOrNull().orEmpty().ifBlank { "藍牙裝置" }
+        val name = runCatching { device.name }.getOrNull().orEmpty()
+        val subtitleText = if (name.isNotBlank()) "$name · $battery%" else "$battery%"
         postToast(
-            title = "藍牙電量",
-            subtitle = "$name · $battery%",
+            titleRes = R.string.toast_bt_battery,
+            subtitleText = subtitleText,
             accentColor = Color.parseColor("#0A84FF"),
             iconRes = android.R.drawable.stat_sys_data_bluetooth
         )
@@ -236,13 +300,20 @@ class SystemEventReceiver(
         }.getOrDefault(-1)
     }
 
-    private fun postToast(title: String, subtitle: String, accentColor: Int, iconRes: Int) {
+    private fun postToast(
+        @StringRes titleRes: Int,
+        @StringRes subtitleRes: Int = 0,
+        subtitleText: String = "",
+        accentColor: Int,
+        iconRes: Int
+    ) {
         toastIdCounter += 1L
         CoronaEventBus.postSystemToast(
             SystemEventToast(
                 id = toastIdCounter,
-                title = title,
-                subtitle = subtitle,
+                titleRes = titleRes,
+                subtitleRes = subtitleRes,
+                subtitleText = subtitleText,
                 accentColor = accentColor,
                 iconRes = iconRes
             )

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.xr232cg.corona.R
 import com.xr232cg.corona.core.data.IslandConfig
 
 @Composable
@@ -31,10 +32,14 @@ fun OverviewTab(
 ) {
     val context = LocalContext.current
     val statusText = when {
-        !accessibilityEnabled -> "尚未開啟無障礙服務，動態島無法懸浮顯示"
-        !config.islandEnabled -> "動態島已手動停用"
-        else -> "動態島運行中"
+        !accessibilityEnabled -> context.getString(R.string.overview_status_no_a11y)
+        !config.islandEnabled -> context.getString(R.string.overview_status_disabled)
+        else -> context.getString(R.string.overview_status_running)
     }
+
+    val enabledStr = context.getString(R.string.status_enabled)
+    val disabledStr = context.getString(R.string.status_disabled)
+    val notSetStr = context.getString(R.string.status_not_set)
 
     Column(
         modifier = Modifier
@@ -45,9 +50,12 @@ fun OverviewTab(
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("主控開關", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    context.getString(R.string.overview_master_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 ToggleRow(
-                    title = "啟用動態島",
+                    title = context.getString(R.string.overview_enable_island),
                     subtitle = statusText,
                     checked = config.islandEnabled,
                     onCheckedChange = onToggleIsland
@@ -57,32 +65,50 @@ fun OverviewTab(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("權限與系統狀態", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    context.getString(R.string.overview_permissions_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
 
-                Text("1. 無障礙服務：${if (accessibilityEnabled) "已開啟" else "未開啟"}")
+                Text(
+                    context.getString(
+                        R.string.overview_a11y_status,
+                        if (accessibilityEnabled) enabledStr else disabledStr
+                    )
+                )
                 Button(onClick = {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }) { Text("前往開啟無障礙服務") }
+                }) { Text(context.getString(R.string.overview_a11y_btn)) }
 
                 HorizontalDivider()
 
-                Text("2. 通知存取權（媒體控制與通知彈窗）：${if (notificationEnabled) "已開啟" else "未開啟"}")
+                Text(
+                    context.getString(
+                        R.string.overview_notif_status,
+                        if (notificationEnabled) enabledStr else disabledStr
+                    )
+                )
                 Button(onClick = {
                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                }) { Text("前往開啟通知存取權") }
+                }) { Text(context.getString(R.string.overview_notif_btn)) }
 
                 HorizontalDivider()
 
-                Text("3. 電池無限制：${if (batteryUnrestricted) "已開啟" else "未設定"}")
+                Text(
+                    context.getString(
+                        R.string.overview_battery_status,
+                        if (batteryUnrestricted) enabledStr else notSetStr
+                    )
+                )
                 Button(onClick = {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                         data = Uri.parse("package:${context.packageName}")
                     }
                     context.startActivity(intent)
-                }) { Text("設為不受電池限制") }
+                }) { Text(context.getString(R.string.overview_battery_btn)) }
 
                 Text(
-                    "One UI 提示：請至「設定 → 鎖定螢幕和 AOD → Now Bar」關閉媒體播放器，避免狀態列膠囊重疊。",
+                    context.getString(R.string.overview_oneui_tip),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

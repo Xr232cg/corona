@@ -1,6 +1,34 @@
 [
     {
-        "merged": "com.xr232cg.corona.app-debug-47:/xml_accessibility_service_config.xml.flat",
-        "source": "com.xr232cg.corona.app-main-49:/xml/accessibility_service_config.xml"
+        "merged": "com.xr232cg.corona.app-debug-47:/drawable_ic_corona_next.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/drawable/ic_corona_next.xml"
+    },
+    {
+        "merged": "C:\\Users\\David\\.gradle\\daemon\\9.6.0\\com.xr232cg.corona.app-debug-47:\\xml_accessibility_service_config.xml.flat",
+        "source": "C:\\Users\\David\\.gradle\\daemon\\9.6.0\\com.xr232cg.corona.app-main-49:\\xml\\accessibility_service_config.xml"
+    },
+    {
+        "merged": "com.xr232cg.corona.app-debug-47:/drawable_ic_corona_switch.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/drawable/ic_corona_switch.xml"
+    },
+    {
+        "merged": "com.xr232cg.corona.app-debug-47:/drawable_ic_corona_prev.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/drawable/ic_corona_prev.xml"
+    },
+    {
+        "merged": "com.xr232cg.corona.app-debug-47:/drawable_ic_corona_pause.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/drawable/ic_corona_pause.xml"
+    },
+    {
+        "merged": "com.xr232cg.corona.app-debug-47:/drawable_ic_corona_output.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/drawable/ic_corona_output.xml"
+    },
+    {
+        "merged": "com.xr232cg.corona.app-debug-47:/xml_locale_config.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/xml/locale_config.xml"
+    },
+    {
+        "merged": "com.xr232cg.corona.app-debug-47:/drawable_ic_corona_play.xml.flat",
+        "source": "com.xr232cg.corona.app-main-49:/drawable/ic_corona_play.xml"
     }
 ]

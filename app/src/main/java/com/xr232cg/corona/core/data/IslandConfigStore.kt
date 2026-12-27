@@ -5,7 +5,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.xr232cg.corona.core.i18n.CoronaLocale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,13 +25,20 @@ data class IslandConfig(
     val islandEnabled: Boolean = true,
     val mediaModuleEnabled: Boolean = true,
     val mediaOutputButtonEnabled: Boolean = true,
+    val mediaBlurBackgroundEnabled: Boolean = true,
     val notificationModuleEnabled: Boolean = true,
     val notificationQuickReplyEnabled: Boolean = true,
     val ongoingActivitiesEnabled: Boolean = true,
     val splitIslandEnabled: Boolean = true,
+    val splitPillSide: String = "LEFT",
     val hardwareFeedbackEnabled: Boolean = true,
     val hideInFullscreenEnabled: Boolean = true,
-    val hideInLandscapeEnabled: Boolean = true
+    val hideInLandscapeEnabled: Boolean = true,
+    val appLanguage: String = CoronaLocale.MODE_SYSTEM,
+    val energyRingEnabled: Boolean = false,
+    val energyRingThicknessDp: Float = 2.5f,
+    val edgeLightingEnabled: Boolean = false,
+    val edgeLightingDurationMs: Long = 2000L
 )
 
 class IslandConfigStore(private val context: Context) {
@@ -43,16 +53,28 @@ class IslandConfigStore(private val context: Context) {
         val ISLAND_ENABLED = booleanPreferencesKey("island_enabled")
         val MEDIA_MODULE_ENABLED = booleanPreferencesKey("media_module_enabled")
         val MEDIA_OUTPUT_BUTTON_ENABLED = booleanPreferencesKey("media_output_button_enabled")
+        val MEDIA_BLUR_BG_ENABLED = booleanPreferencesKey("media_blur_background_enabled")
         val NOTIFICATION_MODULE_ENABLED = booleanPreferencesKey("notification_module_enabled")
         val NOTIFICATION_QUICK_REPLY_ENABLED = booleanPreferencesKey("notification_quick_reply_enabled")
         val ONGOING_ACTIVITIES_ENABLED = booleanPreferencesKey("ongoing_activities_enabled")
         val SPLIT_ISLAND_ENABLED = booleanPreferencesKey("split_island_enabled")
+        val SPLIT_PILL_SIDE = stringPreferencesKey("split_pill_side")
         val HARDWARE_FEEDBACK_ENABLED = booleanPreferencesKey("hardware_feedback_enabled")
         val HIDE_IN_FULLSCREEN_ENABLED = booleanPreferencesKey("hide_in_fullscreen_enabled")
         val HIDE_IN_LANDSCAPE_ENABLED = booleanPreferencesKey("hide_in_landscape_enabled")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val ENERGY_RING_ENABLED = booleanPreferencesKey("energy_ring_enabled")
+        val ENERGY_RING_THICKNESS_DP = floatPreferencesKey("energy_ring_thickness_dp")
+        val EDGE_LIGHTING_ENABLED = booleanPreferencesKey("edge_lighting_enabled")
+        val EDGE_LIGHTING_DURATION_MS = longPreferencesKey("edge_lighting_duration_ms")
     }
 
     val configFlow: Flow<IslandConfig> = context.dataStore.data.map { prefs ->
+        val side = prefs[Keys.SPLIT_PILL_SIDE]?.takeIf { it == "LEFT" || it == "RIGHT" } ?: "LEFT"
+        val lang = prefs[Keys.APP_LANGUAGE]?.takeIf {
+            it == CoronaLocale.MODE_SYSTEM || it == CoronaLocale.MODE_ZH_TW || it == CoronaLocale.MODE_EN
+        } ?: CoronaLocale.MODE_SYSTEM
+
         IslandConfig(
             offsetX = prefs[Keys.OFFSET_X] ?: 0f,
             offsetY = prefs[Keys.OFFSET_Y] ?: 10f,
@@ -64,13 +86,20 @@ class IslandConfigStore(private val context: Context) {
             islandEnabled = prefs[Keys.ISLAND_ENABLED] ?: true,
             mediaModuleEnabled = prefs[Keys.MEDIA_MODULE_ENABLED] ?: true,
             mediaOutputButtonEnabled = prefs[Keys.MEDIA_OUTPUT_BUTTON_ENABLED] ?: true,
+            mediaBlurBackgroundEnabled = prefs[Keys.MEDIA_BLUR_BG_ENABLED] ?: true,
             notificationModuleEnabled = prefs[Keys.NOTIFICATION_MODULE_ENABLED] ?: true,
             notificationQuickReplyEnabled = prefs[Keys.NOTIFICATION_QUICK_REPLY_ENABLED] ?: true,
             ongoingActivitiesEnabled = prefs[Keys.ONGOING_ACTIVITIES_ENABLED] ?: true,
             splitIslandEnabled = prefs[Keys.SPLIT_ISLAND_ENABLED] ?: true,
+            splitPillSide = side,
             hardwareFeedbackEnabled = prefs[Keys.HARDWARE_FEEDBACK_ENABLED] ?: true,
             hideInFullscreenEnabled = prefs[Keys.HIDE_IN_FULLSCREEN_ENABLED] ?: true,
-            hideInLandscapeEnabled = prefs[Keys.HIDE_IN_LANDSCAPE_ENABLED] ?: true
+            hideInLandscapeEnabled = prefs[Keys.HIDE_IN_LANDSCAPE_ENABLED] ?: true,
+            appLanguage = lang,
+            energyRingEnabled = prefs[Keys.ENERGY_RING_ENABLED] ?: false,
+            energyRingThicknessDp = (prefs[Keys.ENERGY_RING_THICKNESS_DP] ?: 2.5f).coerceIn(1f, 8f),
+            edgeLightingEnabled = prefs[Keys.EDGE_LIGHTING_ENABLED] ?: false,
+            edgeLightingDurationMs = (prefs[Keys.EDGE_LIGHTING_DURATION_MS] ?: 2000L).coerceIn(1000L, 4000L)
         )
     }
 
@@ -86,13 +115,20 @@ class IslandConfigStore(private val context: Context) {
             prefs[Keys.ISLAND_ENABLED] = config.islandEnabled
             prefs[Keys.MEDIA_MODULE_ENABLED] = config.mediaModuleEnabled
             prefs[Keys.MEDIA_OUTPUT_BUTTON_ENABLED] = config.mediaOutputButtonEnabled
+            prefs[Keys.MEDIA_BLUR_BG_ENABLED] = config.mediaBlurBackgroundEnabled
             prefs[Keys.NOTIFICATION_MODULE_ENABLED] = config.notificationModuleEnabled
             prefs[Keys.NOTIFICATION_QUICK_REPLY_ENABLED] = config.notificationQuickReplyEnabled
             prefs[Keys.ONGOING_ACTIVITIES_ENABLED] = config.ongoingActivitiesEnabled
             prefs[Keys.SPLIT_ISLAND_ENABLED] = config.splitIslandEnabled
+            prefs[Keys.SPLIT_PILL_SIDE] = if (config.splitPillSide == "RIGHT") "RIGHT" else "LEFT"
             prefs[Keys.HARDWARE_FEEDBACK_ENABLED] = config.hardwareFeedbackEnabled
             prefs[Keys.HIDE_IN_FULLSCREEN_ENABLED] = config.hideInFullscreenEnabled
             prefs[Keys.HIDE_IN_LANDSCAPE_ENABLED] = config.hideInLandscapeEnabled
+            prefs[Keys.APP_LANGUAGE] = config.appLanguage
+            prefs[Keys.ENERGY_RING_ENABLED] = config.energyRingEnabled
+            prefs[Keys.ENERGY_RING_THICKNESS_DP] = config.energyRingThicknessDp.coerceIn(1f, 8f)
+            prefs[Keys.EDGE_LIGHTING_ENABLED] = config.edgeLightingEnabled
+            prefs[Keys.EDGE_LIGHTING_DURATION_MS] = config.edgeLightingDurationMs.coerceIn(1000L, 4000L)
         }
     }
 }

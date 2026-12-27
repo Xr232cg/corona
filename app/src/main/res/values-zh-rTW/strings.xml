@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Corona Island</string>
+    <string name="tab_overview">總覽</string>
+    <string name="tab_appearance">外觀</string>
+    <string name="tab_features">功能</string>
+
+    <string name="island_unknown_track">未知曲目</string>
+    <string name="island_reply">回覆</string>
+    <string name="island_mark_read">已讀</string>
+    <string name="island_send">傳送</string>
+    <string name="island_reply_hint">輸入回覆...</string>
+    <string name="island_close">關閉</string>
+
+    <string name="activity_call">通話中</string>
+    <string name="activity_timer">計時器</string>
+    <string name="activity_stopwatch">碼表</string>
+    <string name="activity_alarm">鬧鐘</string>
+    <string name="activity_navigation">導航中</string>
+    <string name="activity_delivery">外送進度</string>
+    <string name="activity_download">下載中</string>
+    <string name="activity_media">媒體播放</string>
+    <string name="activity_paused">已暫停</string>
+    <string name="activity_nav_short">導航</string>
+    <string name="activity_delivery_short">外送中</string>
+    <string name="activity_download_short">下載中</string>
+
+    <string name="toast_super_fast_charging">超快速充電中</string>
+    <string name="toast_fast_charging">快速充電中</string>
+    <string name="toast_charging">充電中</string>
+    <string name="toast_charger_disconnected">已拔除充電器</string>
+    <string name="toast_ringer_silent">靜音模式</string>
+    <string name="toast_ringer_vibrate">震動模式</string>
+    <string name="toast_ringer_normal">響鈴模式</string>
+    <string name="toast_dnd_on">勿擾模式已開啟</string>
+    <string name="toast_dnd_off">勿擾模式已關閉</string>
+    <string name="toast_airplane_on">飛航模式已開啟</string>
+    <string name="toast_airplane_off">飛航模式已關閉</string>
+    <string name="toast_bt_connected">藍牙已連線</string>
+    <string name="toast_bt_disconnected">藍牙已中斷</string>
+    <string name="toast_bt_battery">藍牙電量</string>
+    <string name="toast_bt_device_default">藍牙裝置</string>
+
+    <string name="overview_master_title">主控開關</string>
+    <string name="overview_enable_island">啟用動態島</string>
+    <string name="overview_status_no_a11y">尚未開啟無障礙服務，動態島無法懸浮顯示</string>
+    <string name="overview_status_disabled">動態島已手動停用</string>
+    <string name="overview_status_running">動態島運行中</string>
+    <string name="overview_permissions_title">權限與系統狀態</string>
+    <string name="overview_a11y_status">1. 無障礙服務：%1$s</string>
+    <string name="overview_a11y_btn">前往開啟無障礙服務</string>
+    <string name="overview_notif_status">2. 通知存取權（媒體控制與通知彈窗）：%1$s</string>
+    <string name="overview_notif_btn">前往開啟通知存取權</string>
+    <string name="overview_battery_status">3. 電池無限制：%1$s</string>
+    <string name="overview_battery_btn">設為不受電池限制</string>
+    <string name="overview_oneui_tip">One UI 提示：請至「設定 → 鎖定螢幕和 AOD → Now Bar」關閉媒體播放器，避免狀態列膠囊重疊。</string>
+    <string name="status_enabled">已開啟</string>
+    <string name="status_disabled">未開啟</string>
+    <string name="status_not_set">未設定</string>
+
+    <string name="appearance_disabled_banner">目前動態島總開關已關閉，數值仍可預先調整。</string>
+    <string name="appearance_card_title">挖孔位置與大小校準（即時生效）</string>
+    <string name="appearance_offset_x">X 偏移 (%1$d dp)</string>
+    <string name="appearance_offset_y">Y 偏移 (%1$d dp)</string>
+    <string name="appearance_width">寬度 (%1$d dp)</string>
+    <string name="appearance_height">高度 (%1$d dp)</string>
+    <string name="appearance_corner">圓角 (%1$d dp)</string>
+    <string name="appearance_energy_ring_title">Energy Ring（挖孔電量光環）</string>
+    <string name="appearance_energy_ring_enable">啟用 Energy Ring</string>
+    <string name="appearance_energy_ring_sub">於前相機挖孔周圍顯示電量弧線與充電狀態色</string>
+    <string name="appearance_energy_ring_thickness">光環粗細 (%1$.1f dp)</string>
+    <string name="appearance_edge_lighting_title">Edge Lighting（螢幕邊緣流光）</string>
+    <string name="appearance_edge_lighting_enable">啟用 Edge Lighting</string>
+    <string name="appearance_edge_lighting_sub">收到通知或充電／硬體狀態提示時閃爍螢幕邊緣流光</string>
+    <string name="appearance_edge_lighting_duration">流光持續時間 (%1$.1f 秒)</string>
+    <string name="appearance_edge_lighting_test">測試邊緣流光</string>
+
+    <string name="features_media_title">媒體控制</string>
+    <string name="features_media_enable">啟用媒體控制</string>
+    <string name="features_media_enable_sub">顯示正在播放的專輯封面、進度條與播放控制</string>
+    <string name="features_media_blur">展開背景顯示模糊封面</string>
+    <string name="features_media_blur_sub">於媒體展開卡片底層顯示模糊專輯封面與漸層遮罩</string>
+    <string name="features_media_output">顯示輸出裝置與聲音面板按鍵</string>
+    <string name="features_media_output_sub">在媒體展開卡片右下角顯示快速切換輸出與音量按鍵</string>
+
+    <string name="features_activities_title">進行中活動與雙膠囊</string>
+    <string name="features_activities_enable">啟用進行中活動</string>
+    <string name="features_activities_enable_sub">通話、計時器／碼表／鬧鐘、導航、外送與下載進度</string>
+    <string name="features_split_enable">雙活動時啟用 Split Island 雙膠囊分裂</string>
+    <string name="features_split_enable_sub">同時有兩個活動時分裂出副圓球，點擊可切換</string>
+    <string name="features_split_side">副圓球位置</string>
+    <string name="features_split_left">左側</string>
+    <string name="features_split_right">右側</string>
+
+    <string name="features_hardware_title">系統與硬體狀態回饋</string>
+    <string name="features_hardware_enable">啟用硬體狀態提示</string>
+    <string name="features_hardware_enable_sub">充電／快充、藍牙耳機、響鈴／震動／靜音、勿擾與飛航模式</string>
+    <string name="features_bt_granted">藍牙裝置資訊權限：已授權</string>
+    <string name="features_bt_denied">藍牙裝置資訊權限：未授權（僅略過藍牙提示，不影響其他功能）</string>
+    <string name="features_bt_btn">授權藍牙裝置資訊（選配）</string>
+
+    <string name="features_avoidance_title">智慧避讓</string>
+    <string name="features_hide_fullscreen">全螢幕影片／遊戲時自動隱藏</string>
+    <string name="features_hide_fullscreen_sub">偵測系統狀態列隱藏時自動收起動態島</string>
+    <string name="features_hide_landscape">橫向模式自動隱藏</string>
+    <string name="features_hide_landscape_sub">螢幕轉為橫向時自動隱藏動態島</string>
+
+    <string name="features_notif_title">通知彈窗</string>
+    <string name="features_notif_enable">啟用通知彈窗</string>
+    <string name="features_notif_enable_sub">收到高優先級通知時於動態島自動展開</string>
+    <string name="features_notif_reply">顯示快速回覆與已讀按鈕</string>
+    <string name="features_notif_reply_sub">支援 RemoteInput 直接回覆與標記已讀</string>
+    <string name="features_notif_duration">通知展開停留時間 (%1$d 秒)</string>
+
+    <string name="features_language_title">語言 / Language</string>
+    <string name="features_language_sub">切換後無需重啟背景服務即可即時生效</string>
+    <string name="lang_system">跟隨系統</string>
+    <string name="lang_zh_tw">繁體中文</string>
+    <string name="lang_en">English</string>
+
+    <string name="features_advanced_title">系統整合（進階）</string>
+    <string name="features_advanced_desc">透過 WRITE_SECURE_SETTINGS 關閉系統原生 Heads-up 橫幅，避免與動態島通知重疊；停用無障礙服務或總開關時自動還原。</string>
+    <string name="features_advanced_status">WRITE_SECURE_SETTINGS：%1$s  |  Shizuku：%2$s</string>
+    <string name="status_granted">已授權</string>
+    <string name="status_not_granted">未授權</string>
+    <string name="status_available">可用</string>
+    <string name="status_unavailable">未啟動/未安裝</string>
+    <string name="features_shizuku_btn">Shizuku 一鍵授權</string>
+    <string name="features_adb_btn">複製 ADB 指令</string>
+    <string name="features_adb_copied">已複製 ADB 指令</string>
+    <string name="features_shizuku_ok">已透過 Shizuku 授權 WRITE_SECURE_SETTINGS</string>
+    <string name="features_shizuku_fail">Shizuku 授權失敗</string>
+    <string name="features_suppress_headsup">隱藏系統懸浮通知（Heads-up）</string>
+</resources>

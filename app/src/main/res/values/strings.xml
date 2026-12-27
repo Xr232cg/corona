@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Corona Island</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_appearance">Appearance</string>
+    <string name="tab_features">Features</string>
+
+    <string name="island_unknown_track">Unknown Track</string>
+    <string name="island_reply">Reply</string>
+    <string name="island_mark_read">Read</string>
+    <string name="island_send">Send</string>
+    <string name="island_reply_hint">Type a reply…</string>
+    <string name="island_close">Close</string>
+
+    <string name="activity_call">On Call</string>
+    <string name="activity_timer">Timer</string>
+    <string name="activity_stopwatch">Stopwatch</string>
+    <string name="activity_alarm">Alarm</string>
+    <string name="activity_navigation">Navigating</string>
+    <string name="activity_delivery">Delivery</string>
+    <string name="activity_download">Downloading</string>
+    <string name="activity_media">Media</string>
+    <string name="activity_paused">Paused</string>
+    <string name="activity_nav_short">Nav</string>
+    <string name="activity_delivery_short">Delivery</string>
+    <string name="activity_download_short">Loading</string>
+
+    <string name="toast_super_fast_charging">Super Fast Charging</string>
+    <string name="toast_fast_charging">Fast Charging</string>
+    <string name="toast_charging">Charging</string>
+    <string name="toast_charger_disconnected">Charger Disconnected</string>
+    <string name="toast_ringer_silent">Silent Mode</string>
+    <string name="toast_ringer_vibrate">Vibrate Mode</string>
+    <string name="toast_ringer_normal">Ring Mode</string>
+    <string name="toast_dnd_on">Do Not Disturb On</string>
+    <string name="toast_dnd_off">Do Not Disturb Off</string>
+    <string name="toast_airplane_on">Airplane Mode On</string>
+    <string name="toast_airplane_off">Airplane Mode Off</string>
+    <string name="toast_bt_connected">Bluetooth Connected</string>
+    <string name="toast_bt_disconnected">Bluetooth Disconnected</string>
+    <string name="toast_bt_battery">Bluetooth Battery</string>
+    <string name="toast_bt_device_default">Bluetooth Device</string>
+
+    <string name="overview_master_title">Master Control</string>
+    <string name="overview_enable_island">Enable Dynamic Island</string>
+    <string name="overview_status_no_a11y">Accessibility service is off; Dynamic Island cannot display</string>
+    <string name="overview_status_disabled">Dynamic Island is paused</string>
+    <string name="overview_status_running">Dynamic Island is active</string>
+    <string name="overview_permissions_title">Permissions &amp; System Status</string>
+    <string name="overview_a11y_status">1. Accessibility Service: %1$s</string>
+    <string name="overview_a11y_btn">Open Accessibility Settings</string>
+    <string name="overview_notif_status">2. Notification Access (Media &amp; Alerts): %1$s</string>
+    <string name="overview_notif_btn">Open Notification Access</string>
+    <string name="overview_battery_status">3. Unrestricted Battery: %1$s</string>
+    <string name="overview_battery_btn">Set Battery to Unrestricted</string>
+    <string name="overview_oneui_tip">One UI Tip: Disable Media Player under Settings → Lock screen and AOD → Now Bar to avoid status bar overlap.</string>
+    <string name="status_enabled">Enabled</string>
+    <string name="status_disabled">Disabled</string>
+    <string name="status_not_set">Not Set</string>
+
+    <string name="appearance_disabled_banner">Dynamic Island is currently disabled; adjustments will still be saved.</string>
+    <string name="appearance_card_title">Cutout Position &amp; Size (Live)</string>
+    <string name="appearance_offset_x">X Offset (%1$d dp)</string>
+    <string name="appearance_offset_y">Y Offset (%1$d dp)</string>
+    <string name="appearance_width">Width (%1$d dp)</string>
+    <string name="appearance_height">Height (%1$d dp)</string>
+    <string name="appearance_corner">Corner Radius (%1$d dp)</string>
+    <string name="appearance_energy_ring_title">Energy Ring (Cutout Battery Ring)</string>
+    <string name="appearance_energy_ring_enable">Enable Energy Ring</string>
+    <string name="appearance_energy_ring_sub">Display battery level &amp; charging arc around camera cutout</string>
+    <string name="appearance_energy_ring_thickness">Ring Thickness (%1$.1f dp)</string>
+    <string name="appearance_edge_lighting_title">Edge Lighting</string>
+    <string name="appearance_edge_lighting_enable">Enable Edge Lighting</string>
+    <string name="appearance_edge_lighting_sub">Flash screen border glow on notifications or charging alerts</string>
+    <string name="appearance_edge_lighting_duration">Effect Duration (%1$.1f s)</string>
+    <string name="appearance_edge_lighting_test">Test Edge Lighting</string>
+
+    <string name="features_media_title">Media Controls</string>
+    <string name="features_media_enable">Enable Media Controls</string>
+    <string name="features_media_enable_sub">Show album art, progress bar, and playback controls</string>
+    <string name="features_media_blur">Blurred Album Art Background</string>
+    <string name="features_media_blur_sub">Show blurred cover art behind expanded media controls</string>
+    <string name="features_media_output">Show Audio Output Button</string>
+    <string name="features_media_output_sub">Quickly open system media output switcher or volume</string>
+
+    <string name="features_activities_title">Ongoing Activities &amp; Split Island</string>
+    <string name="features_activities_enable">Enable Ongoing Activities</string>
+    <string name="features_activities_enable_sub">Calls, timers/stopwatch/alarms, navigation, delivery, and downloads</string>
+    <string name="features_split_enable">Enable Split Island Dual Capsules</string>
+    <string name="features_split_enable_sub">Show a secondary pill when 2+ activities are active</string>
+    <string name="features_split_side">Secondary Pill Side</string>
+    <string name="features_split_left">Left</string>
+    <string name="features_split_right">Right</string>
+
+    <string name="features_hardware_title">System &amp; Hardware Feedback</string>
+    <string name="features_hardware_enable">Enable Hardware Status Alerts</string>
+    <string name="features_hardware_enable_sub">Charging, Bluetooth, ringer mode, DND, and airplane mode</string>
+    <string name="features_bt_granted">Bluetooth Device Info Permission: Granted</string>
+    <string name="features_bt_denied">Bluetooth Device Info Permission: Not granted (Bluetooth alerts skipped)</string>
+    <string name="features_bt_btn">Grant Bluetooth Info (Optional)</string>
+
+    <string name="features_avoidance_title">Smart Avoidance</string>
+    <string name="features_hide_fullscreen">Hide in Fullscreen Video / Games</string>
+    <string name="features_hide_fullscreen_sub">Automatically hide when system status bar is hidden</string>
+    <string name="features_hide_landscape">Hide in Landscape Mode</string>
+    <string name="features_hide_landscape_sub">Automatically hide when screen rotates to landscape</string>
+
+    <string name="features_notif_title">Notification Popups</string>
+    <string name="features_notif_enable">Enable Notification Popups</string>
+    <string name="features_notif_enable_sub">Auto-expand for high-priority notifications</string>
+    <string name="features_notif_reply">Show Quick Reply &amp; Mark Read</string>
+    <string name="features_notif_reply_sub">Support RemoteInput direct reply and mark-as-read</string>
+    <string name="features_notif_duration">Popup Stay Duration (%1$d s)</string>
+
+    <string name="features_language_title">Language / 語言</string>
+    <string name="features_language_sub">Instant switch without restarting background services</string>
+    <string name="lang_system">System</string>
+    <string name="lang_zh_tw">繁體中文</string>
+    <string name="lang_en">English</string>
+
+    <string name="features_advanced_title">System Integration (Advanced)</string>
+    <string name="features_advanced_desc">Suppress native Heads-up banners via WRITE_SECURE_SETTINGS to avoid overlap; automatically restored when service or master switch is off.</string>
+    <string name="features_advanced_status">WRITE_SECURE_SETTINGS: %1$s  |  Shizuku: %2$s</string>
+    <string name="status_granted">Granted</string>
+    <string name="status_not_granted">Not Granted</string>
+    <string name="status_available">Available</string>
+    <string name="status_unavailable">Stopped / Not Installed</string>
+    <string name="features_shizuku_btn">Shizuku Grant</string>
+    <string name="features_adb_btn">Copy ADB Cmd</string>
+    <string name="features_adb_copied">ADB command copied</string>
+    <string name="features_shizuku_ok">WRITE_SECURE_SETTINGS granted via Shizuku</string>
+    <string name="features_shizuku_fail">Shizuku grant failed</string>
+    <string name="features_suppress_headsup">Suppress System Heads-up Banners</string>
+</resources>

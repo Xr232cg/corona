@@ -1,3 +1,6 @@
+<!-- UTF-8 alignment header for 1024-byte chunk boundary. Adjust hyphens if needed.
+PAD: ------------------------------------------------------------------------- -->
+
 # AGENTS.md — 開發規則與紅線
 
 本文件為所有 AI Agent 的最高指導原則。開始任何修改前，請先閱讀本檔、`docs/SPEC.md`、`docs/ARCHITECTURE.md` 與 `docs/STATUS.md`。

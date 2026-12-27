@@ -1,3 +1,6 @@
+<!-- UTF-8 alignment header for 1024-byte chunk boundary. Adjust hyphens if needed.
+PAD: ------------------------------------------------------------------------- -->
+
 # ARCHITECTURE.md — 專案架構與共享契約
 
 ## 一、Package 分層

@@ -3,10 +3,14 @@ package com.xr232cg.corona.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +32,7 @@ import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.i18n.CoronaLocale
 import com.xr232cg.corona.services.ShizukuBridge
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeaturesTab(
     config: IslandConfig,
@@ -78,17 +83,41 @@ fun FeaturesTab(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    context.getString(R.string.features_quick_actions_title),
+                    context.getString(R.string.features_long_press_title),
                     style = MaterialTheme.typography.titleMedium
                 )
-                ToggleRow(
-                    title = context.getString(R.string.features_quick_actions_enable),
-                    subtitle = context.getString(R.string.features_quick_actions_sub),
-                    checked = config.quickActionsEnabled,
-                    onCheckedChange = { onUpdateConfig(config.copy(quickActionsEnabled = it)) }
+                Text(
+                    context.getString(R.string.features_long_press_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LanguageChip(
+                        label = context.getString(R.string.long_press_open_app),
+                        selected = config.islandLongPressAction == "OPEN_APP",
+                        onClick = { onUpdateConfig(config.copy(islandLongPressAction = "OPEN_APP")) }
+                    )
+                    LanguageChip(
+                        label = context.getString(R.string.long_press_primary_action),
+                        selected = config.islandLongPressAction == "PRIMARY_ACTION",
+                        onClick = { onUpdateConfig(config.copy(islandLongPressAction = "PRIMARY_ACTION")) }
+                    )
+                    LanguageChip(
+                        label = context.getString(R.string.long_press_voice_assistant),
+                        selected = config.islandLongPressAction == "VOICE_ASSISTANT",
+                        onClick = { onUpdateConfig(config.copy(islandLongPressAction = "VOICE_ASSISTANT")) }
+                    )
+                    LanguageChip(
+                        label = context.getString(R.string.long_press_none),
+                        selected = config.islandLongPressAction == "NONE",
+                        onClick = { onUpdateConfig(config.copy(islandLongPressAction = "NONE")) }
+                    )
+                }
             }
         }
 
@@ -308,6 +337,31 @@ fun FeaturesTab(
                     enabled = writeSecureGranted,
                     onCheckedChange = { onUpdateConfig(config.copy(suppressSystemHeadsUp = it)) }
                 )
+                Text(
+                    context.getString(R.string.features_headsup_oneui_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        val allAppsIntent = Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS)
+                        val started = runCatching {
+                            context.startActivity(allAppsIntent)
+                            true
+                        }.getOrDefault(false)
+                        if (!started) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Text(context.getString(R.string.features_open_notif_settings))
+                }
             }
         }
     }

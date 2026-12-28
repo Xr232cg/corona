@@ -1,12 +1,20 @@
 package com.xr232cg.corona.services
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityOptions
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
+import android.media.AudioRecordingConfiguration
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
@@ -15,7 +23,9 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.content.ContextCompat
+import com.xr232cg.corona.core.bus.AssistantWaveState
 import com.xr232cg.corona.core.bus.CoronaEventBus
+import com.xr232cg.corona.core.bus.UnlockAnimState
 import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.data.IslandConfigStore
 import com.xr232cg.corona.island.DynamicIslandView
@@ -55,9 +65,64 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private var lastFullscreenCheckMs = 0L
     private var systemEventReceiver: SystemEventReceiver? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var audioManager: AudioManager? = null
+    private var isRecordingCallbackActive = false
+    private var isAssistantPlaybackActive = false
+    private var isAssistantWindowActive = false
+    private var isBiometricWindowVisible = false
+    private var lastBiometricChangeMs = 0L
+
+    private val unlockClearRunnable = Runnable {
+        if (CoronaEventBus.unlockAnimState.value != UnlockAnimState.NONE) {
+            CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
+        }
+    }
+    private val biometricTimeoutRunnable = Runnable {
+        if (isBiometricWindowVisible) {
+            isBiometricWindowVisible = false
+            if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.SCANNING) {
+                CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
+            }
+        }
+    }
+    private val assistantWindowTimeoutRunnable = Runnable {
+        endAssistantWindow()
+    }
+    private val assistantIdleClearRunnable = Runnable {
+        if (isAssistantWindowActive && !isRecordingCallbackActive && !isAssistantPlaybackActive) {
+            endAssistantWindow()
+        }
+    }
+
+    private val audioRecordingCallback = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+            val active = !configs.isNullOrEmpty()
+            mainHandler.post {
+                isRecordingCallbackActive = active
+                reconcileAudioAndAssistantState()
+            }
+        }
+    }
+
+    private val audioPlaybackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            val assistantSpeaking = configs?.any { cfg ->
+                val usage = cfg.audioAttributes?.usage ?: AudioAttributes.USAGE_UNKNOWN
+                usage == AudioAttributes.USAGE_ASSISTANT ||
+                    usage == AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
+            } == true
+            mainHandler.post {
+                isAssistantPlaybackActive = assistantSpeaking
+                reconcileAudioAndAssistantState()
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        audioManager = getSystemService(AUDIO_SERVICE) as? AudioManager
         configStore = IslandConfigStore(this)
         isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -65,6 +130,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         mountEnergyRing()
         mountEdgeLighting()
         registerSystemReceiver()
+        registerAudioCallbacks()
         observeConfig()
         observeEventBus()
     }
@@ -110,7 +176,15 @@ class UnifiedAccessibilityService : AccessibilityService() {
                     windowManager.updateViewLayout(curView, params)
                 }
             },
-            onGlobalAction = { action -> performGlobalAction(action) },
+            onOpenNotificationShade = {
+                performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            },
+            onLaunchVoiceAssistant = {
+                launchSystemVoiceAssistant()
+            },
+            onDismissAssistantWave = {
+                endAssistantWindow()
+            },
             onOverlayCoveringCutoutChanged = { covering ->
                 if (isIslandCoveringCutout != covering) {
                     isIslandCoveringCutout = covering
@@ -242,9 +316,17 @@ class UnifiedAccessibilityService : AccessibilityService() {
     }
 
     private fun registerSystemReceiver() {
-        val receiver = SystemEventReceiver {
-            currentConfig.islandEnabled && currentConfig.hardwareFeedbackEnabled
-        }.apply {
+        val receiver = SystemEventReceiver(
+            isFeedbackEnabled = {
+                currentConfig.islandEnabled && currentConfig.hardwareFeedbackEnabled
+            },
+            isUnlockAnimEnabled = {
+                currentConfig.islandEnabled && currentConfig.unlockAnimEnabled
+            },
+            onUserUnlocked = {
+                triggerUnlockedAnim()
+            }
+        ).apply {
             initInitialStates(this@UnifiedAccessibilityService)
         }
         systemEventReceiver = receiver
@@ -261,6 +343,104 @@ class UnifiedAccessibilityService : AccessibilityService() {
             runCatching { unregisterReceiver(receiver) }
         }
         systemEventReceiver = null
+    }
+
+    private fun registerAudioCallbacks() {
+        val am = audioManager ?: return
+        runCatching {
+            am.registerAudioRecordingCallback(audioRecordingCallback, mainHandler)
+        }
+        runCatching {
+            am.registerAudioPlaybackCallback(audioPlaybackCallback, mainHandler)
+        }
+    }
+
+    private fun unregisterAudioCallbacks() {
+        val am = audioManager ?: return
+        runCatching { am.unregisterAudioRecordingCallback(audioRecordingCallback) }
+        runCatching { am.unregisterAudioPlaybackCallback(audioPlaybackCallback) }
+    }
+
+    private fun launchSystemVoiceAssistant() {
+        if (currentConfig.assistantWaveformEnabled) {
+            isAssistantWindowActive = true
+            mainHandler.removeCallbacks(assistantWindowTimeoutRunnable)
+            mainHandler.removeCallbacks(assistantIdleClearRunnable)
+            mainHandler.postDelayed(assistantWindowTimeoutRunnable, 25_000L)
+            CoronaEventBus.updateAssistantWaveState(AssistantWaveState.LISTENING)
+            mainHandler.postDelayed(assistantIdleClearRunnable, 4_500L)
+        }
+
+        val optionsBundle = if (Build.VERSION.SDK_INT >= 36) {
+            ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                ).toBundle()
+        } else {
+            null
+        }
+
+        val primaryIntent = Intent(Intent.ACTION_VOICE_COMMAND).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallbackIntent = Intent(Intent.ACTION_ASSIST).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        val launched = runCatching {
+            startActivity(primaryIntent, optionsBundle)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            val fallbackOk = runCatching {
+                startActivity(fallbackIntent, optionsBundle)
+                true
+            }.getOrDefault(false)
+            if (!fallbackOk) {
+                endAssistantWindow()
+            }
+        }
+    }
+
+    private fun endAssistantWindow() {
+        isAssistantWindowActive = false
+        mainHandler.removeCallbacks(assistantWindowTimeoutRunnable)
+        mainHandler.removeCallbacks(assistantIdleClearRunnable)
+        if (CoronaEventBus.assistantWaveState.value != AssistantWaveState.NONE) {
+            CoronaEventBus.updateAssistantWaveState(AssistantWaveState.NONE)
+        }
+        CoronaEventBus.updateSystemRecordingActive(isRecordingCallbackActive)
+    }
+
+    private fun reconcileAudioAndAssistantState() {
+        if (isAssistantWindowActive && currentConfig.assistantWaveformEnabled && currentConfig.islandEnabled) {
+            when {
+                isRecordingCallbackActive -> {
+                    mainHandler.removeCallbacks(assistantIdleClearRunnable)
+                    CoronaEventBus.updateAssistantWaveState(AssistantWaveState.LISTENING)
+                }
+                isAssistantPlaybackActive -> {
+                    mainHandler.removeCallbacks(assistantIdleClearRunnable)
+                    CoronaEventBus.updateAssistantWaveState(AssistantWaveState.SPEAKING)
+                }
+                else -> {
+                    mainHandler.removeCallbacks(assistantIdleClearRunnable)
+                    mainHandler.postDelayed(assistantIdleClearRunnable, 2_500L)
+                }
+            }
+            CoronaEventBus.updateSystemRecordingActive(false)
+        } else {
+            CoronaEventBus.updateSystemRecordingActive(isRecordingCallbackActive && currentConfig.ongoingActivitiesEnabled)
+        }
+    }
+
+    private fun triggerUnlockedAnim() {
+        isBiometricWindowVisible = false
+        mainHandler.removeCallbacks(biometricTimeoutRunnable)
+        mainHandler.removeCallbacks(unlockClearRunnable)
+        if (!currentConfig.islandEnabled || !currentConfig.unlockAnimEnabled) return
+        CoronaEventBus.updateUnlockAnimState(UnlockAnimState.UNLOCKED)
+        mainHandler.postDelayed(unlockClearRunnable, 950L)
     }
 
     private fun observeConfig() {
@@ -325,9 +505,16 @@ class UnifiedAccessibilityService : AccessibilityService() {
 
     private fun syncHeadsUpSuppression(suppress: Boolean) {
         if (suppress) {
-            if (!didSuppressHeadsUp && ShizukuBridge.hasWriteSecureSettingsPermission(this)) {
+            if (!didSuppressHeadsUp &&
+                (ShizukuBridge.hasWriteSecureSettingsPermission(this) || ShizukuBridge.isShizukuPermissionGranted())
+            ) {
                 wasHeadsUpEnabledBeforeSuppress = ShizukuBridge.getHeadsUpEnabled(this)
-                if (ShizukuBridge.setHeadsUpEnabled(this, false)) {
+                val ok = ShizukuBridge.setHeadsUpEnabled(this, false)
+                android.util.Log.d(
+                    "CoronaHeadsUp",
+                    "syncHeadsUpSuppression(true): prev=$wasHeadsUpEnabledBeforeSuppress ok=$ok"
+                )
+                if (ok) {
                     didSuppressHeadsUp = true
                 }
             }
@@ -339,7 +526,8 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private fun restoreHeadsUpIfNeeded() {
         if (!didSuppressHeadsUp) return
         if (wasHeadsUpEnabledBeforeSuppress) {
-            ShizukuBridge.setHeadsUpEnabled(this, true)
+            val ok = ShizukuBridge.setHeadsUpEnabled(this, true)
+            android.util.Log.d("CoronaHeadsUp", "restoreHeadsUpIfNeeded: ok=$ok")
         }
         didSuppressHeadsUp = false
     }
@@ -387,6 +575,21 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 }
             }
         }
+        serviceScope.launch {
+            CoronaEventBus.unlockAnimState.collectLatest { state ->
+                islandView?.updateUnlockAnimState(state)
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.assistantWaveState.collectLatest { state ->
+                islandView?.updateAssistantWaveState(state)
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.systemRecordingActive.collectLatest { active ->
+                islandView?.updateSystemRecordingFallback(active)
+            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -404,6 +607,41 @@ class UnifiedAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val now = SystemClock.uptimeMillis()
+
+        // Detect biometric scan dialog windows (Samsung Biometrics / SystemUI)
+        if (event != null && currentConfig.islandEnabled && currentConfig.unlockAnimEnabled) {
+            val pkg = event.packageName?.toString().orEmpty()
+            val cls = event.className?.toString().orEmpty()
+            val isBioPkg = pkg == "com.samsung.android.biometrics.app.setting"
+            val isBioCls = cls.contains("biometric", ignoreCase = true) ||
+                cls.contains("fingerprint", ignoreCase = true) ||
+                cls.contains("face", ignoreCase = true) ||
+                cls.contains("auth", ignoreCase = true)
+            if ((isBioPkg || (pkg == "com.android.systemui" && isBioCls)) &&
+                now - lastBiometricChangeMs > 250L
+            ) {
+                lastBiometricChangeMs = now
+                isBiometricWindowVisible = true
+                mainHandler.removeCallbacks(biometricTimeoutRunnable)
+                mainHandler.removeCallbacks(unlockClearRunnable)
+                CoronaEventBus.updateUnlockAnimState(UnlockAnimState.SCANNING)
+                mainHandler.postDelayed(biometricTimeoutRunnable, 8_000L)
+            } else if (isBiometricWindowVisible && !isBioPkg &&
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                now - lastBiometricChangeMs > 300L
+            ) {
+                isBiometricWindowVisible = false
+                lastBiometricChangeMs = now
+                mainHandler.removeCallbacks(biometricTimeoutRunnable)
+                val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+                if (km != null && !km.isKeyguardLocked) {
+                    triggerUnlockedAnim()
+                } else if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.SCANNING) {
+                    CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
+                }
+            }
+        }
+
         if (now - lastFullscreenCheckMs < 150L) return
         lastFullscreenCheckMs = now
 
@@ -435,6 +673,8 @@ class UnifiedAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         unregisterSystemReceiver()
+        unregisterAudioCallbacks()
+        mainHandler.removeCallbacksAndMessages(null)
         restoreHeadsUpIfNeeded()
         return super.onUnbind(intent)
     }
@@ -442,6 +682,8 @@ class UnifiedAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         unregisterSystemReceiver()
+        unregisterAudioCallbacks()
+        mainHandler.removeCallbacksAndMessages(null)
         restoreHeadsUpIfNeeded()
         serviceScope.cancel()
         islandView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }

@@ -25,11 +25,12 @@ app/src/main/java/com/xr232cg/corona/
 ├── island/                             # 動態島專屬模組（Agent A 範圍）
 │   ├── DynamicIslandView.kt            # 膠囊與展開視圖、Spring 動畫、雙膠囊分裂（Split Island）
 │   ├── MiniMediaStatusView.kt          # 收合膠囊右側動態媒體狀態圖示（波形／緩衝／暫停）
-│   ├── ActivityParser.kt               # 通話、計時器/鬧鐘、導航、外送、下載解析
+│   ├── MediaWaveSeekBar.kt             # 可拖曳動態波形／發光圓條媒體進度條（120Hz 零配置）
+│   ├── IslandEffectViews.kt            # 解鎖掃描／打勾動畫、語音助理波形、錄音紅點脈動
+│   ├── ActivityParser.kt               # 通話、錄音、計時器/鬧鐘、導航、外送、下載解析
 │   ├── ReplyHandler.kt                 # Notification RemoteInput 直接回覆與標記已讀
 │   ├── EnergyRingView.kt               # 挖孔邊緣電量環
-│   ├── EdgeLightingView.kt             # 全螢幕邊緣流光覆蓋層
-│   └── IslandQuickActions.kt           # 島內快捷工具列與剪貼簿入口
+│   └── EdgeLightingView.kt             # 全螢幕邊緣流光覆蓋層
 ├── pie/                                # 單手扇形選單專屬模組（Agent B 範圍）
 │   ├── EdgeHandleView.kt               # 左右邊緣觸控穿透把手、IME 鍵盤避讓上移
 │   ├── PieMenuView.kt                  # Canvas 輪盤、中心死區、嵌套圓環、最多 3 條弧形滑桿

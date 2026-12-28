@@ -1,25 +1,50 @@
 package com.xr232cg.corona.ui
 
 import android.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.data.IslandConfig
 
+private val ACCENT_SWATCHES = listOf(
+    Color.parseColor("#0A84FF"), // Ice Blue
+    Color.parseColor("#34C759"), // Emerald
+    Color.parseColor("#FF9F0A"), // Amber
+    Color.parseColor("#FF375F"), // Rose Red
+    Color.parseColor("#BF5AF2"), // Violet
+    Color.parseColor("#00E5FF"), // Cyan
+    Color.parseColor("#FF453A"), // Coral Red
+    Color.WHITE                  // Pure White
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceTab(
     config: IslandConfig,
@@ -91,6 +116,109 @@ fun AppearanceTab(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    context.getString(R.string.appearance_accent_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    context.getString(R.string.appearance_accent_mode),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StyleChip(
+                        label = context.getString(R.string.appearance_accent_dynamic),
+                        selected = config.accentColorMode == "DYNAMIC",
+                        onClick = { onUpdateConfig(config.copy(accentColorMode = "DYNAMIC")) }
+                    )
+                    StyleChip(
+                        label = context.getString(R.string.appearance_accent_custom),
+                        selected = config.accentColorMode == "CUSTOM",
+                        onClick = { onUpdateConfig(config.copy(accentColorMode = "CUSTOM")) }
+                    )
+                }
+                if (config.accentColorMode == "CUSTOM") {
+                    Text(
+                        context.getString(R.string.appearance_custom_color_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ACCENT_SWATCHES.forEach { swatch ->
+                            val selected = config.customAccentColor == swatch
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(ComposeColor(swatch))
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else ComposeColor(0x44FFFFFF),
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        onUpdateConfig(config.copy(customAccentColor = swatch))
+                                    }
+                            )
+                        }
+                    }
+                }
+                ToggleRow(
+                    title = context.getString(R.string.appearance_border_glow),
+                    subtitle = context.getString(R.string.appearance_border_glow_sub),
+                    checked = config.capsuleBorderGlowEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(capsuleBorderGlowEnabled = it)) }
+                )
+                Text(
+                    context.getString(R.string.appearance_progress_style_title),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StyleChip(
+                        label = context.getString(R.string.appearance_progress_wave),
+                        selected = config.mediaProgressStyle == "WAVE",
+                        onClick = { onUpdateConfig(config.copy(mediaProgressStyle = "WAVE")) }
+                    )
+                    StyleChip(
+                        label = context.getString(R.string.appearance_progress_pill),
+                        selected = config.mediaProgressStyle == "PILL",
+                        onClick = { onUpdateConfig(config.copy(mediaProgressStyle = "PILL")) }
+                    )
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    context.getString(R.string.appearance_effects_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                ToggleRow(
+                    title = context.getString(R.string.appearance_idle_bounce),
+                    subtitle = context.getString(R.string.appearance_idle_bounce_sub),
+                    checked = config.idleTapBounceEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(idleTapBounceEnabled = it)) }
+                )
+                ToggleRow(
+                    title = context.getString(R.string.appearance_unlock_anim),
+                    subtitle = context.getString(R.string.appearance_unlock_anim_sub),
+                    checked = config.unlockAnimEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(unlockAnimEnabled = it)) }
+                )
+                ToggleRow(
+                    title = context.getString(R.string.appearance_assistant_wave),
+                    subtitle = context.getString(R.string.appearance_assistant_wave_sub),
+                    checked = config.assistantWaveformEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(assistantWaveformEnabled = it)) }
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     context.getString(R.string.appearance_energy_ring_title),
@@ -150,5 +278,18 @@ fun AppearanceTab(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StyleChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    if (selected) {
+        FilledTonalButton(onClick = onClick) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick) { Text(label) }
     }
 }

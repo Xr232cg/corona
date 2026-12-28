@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuRemoteProcess
@@ -12,6 +13,7 @@ object ShizukuBridge {
 
     const val REQUEST_CODE_SHIZUKU = 1001
     private const val HEADS_UP_SETTING_KEY = "heads_up_notifications_enabled"
+    private const val TAG_HEADS_UP = "CoronaHeadsUp"
 
     fun hasWriteSecureSettingsPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
@@ -108,18 +110,43 @@ object ShizukuBridge {
     }
 
     fun setHeadsUpEnabled(context: Context, enabled: Boolean): Boolean {
-        if (!hasWriteSecureSettingsPermission(context)) return false
-        return try {
-            Settings.Global.putInt(
-                context.contentResolver,
-                HEADS_UP_SETTING_KEY,
-                if (enabled) 1 else 0
-            )
-        } catch (_: SecurityException) {
-            false
-        } catch (_: Throwable) {
-            false
+        val hasPerm = hasWriteSecureSettingsPermission(context)
+        val shizukuGranted = isShizukuPermissionGranted()
+        val prevValue = getHeadsUpEnabled(context)
+        val targetInt = if (enabled) 1 else 0
+
+        var putOk = false
+        if (hasPerm) {
+            putOk = try {
+                Settings.Global.putInt(
+                    context.contentResolver,
+                    HEADS_UP_SETTING_KEY,
+                    targetInt
+                )
+            } catch (e: SecurityException) {
+                Log.w(TAG_HEADS_UP, "Settings.Global.putInt SecurityException", e)
+                false
+            } catch (t: Throwable) {
+                Log.w(TAG_HEADS_UP, "Settings.Global.putInt failed", t)
+                false
+            }
         }
+
+        var usedShizukuFallback = false
+        if (!putOk && shizukuGranted) {
+            usedShizukuFallback = true
+            putOk = execViaShizuku(
+                arrayOf("settings", "put", "global", HEADS_UP_SETTING_KEY, targetInt.toString())
+            )
+        }
+
+        val readBack = getHeadsUpEnabled(context)
+        Log.d(
+            TAG_HEADS_UP,
+            "setHeadsUpEnabled($enabled): hasPerm=$hasPerm shizukuGranted=$shizukuGranted " +
+                "prev=$prevValue putOk=$putOk shizukuFallback=$usedShizukuFallback readBack=$readBack"
+        )
+        return putOk && readBack == enabled
     }
 
     fun adbGrantCommand(context: Context): String {

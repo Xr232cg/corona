@@ -3,6 +3,7 @@ package com.xr232cg.corona.core.bus
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
+import com.xr232cg.corona.core.model.IslandAction
 import com.xr232cg.corona.core.model.IslandActivity
 import com.xr232cg.corona.core.model.SystemEventToast
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,8 @@ data class NotificationPayload(
     val isScreenshot: Boolean = false,
     val replyAction: NotificationReplyAction? = null,
     val markReadIntent: PendingIntent? = null,
-    val contentIntent: PendingIntent? = null
+    val contentIntent: PendingIntent? = null,
+    val actions: List<IslandAction> = emptyList()
 )
 
 data class BatteryState(
@@ -54,6 +56,18 @@ data class EdgeLightEvent(
     val id: Long,
     val color: Int
 )
+
+enum class UnlockAnimState {
+    NONE,
+    SCANNING,
+    UNLOCKED
+}
+
+enum class AssistantWaveState {
+    NONE,
+    LISTENING,
+    SPEAKING
+}
 
 interface MediaControlDelegate {
     fun togglePlayPause()
@@ -88,6 +102,15 @@ object CoronaEventBus {
 
     private val _edgeLightEvent = MutableStateFlow<EdgeLightEvent?>(null)
     val edgeLightEvent: StateFlow<EdgeLightEvent?> = _edgeLightEvent.asStateFlow()
+
+    private val _unlockAnimState = MutableStateFlow(UnlockAnimState.NONE)
+    val unlockAnimState: StateFlow<UnlockAnimState> = _unlockAnimState.asStateFlow()
+
+    private val _assistantWaveState = MutableStateFlow(AssistantWaveState.NONE)
+    val assistantWaveState: StateFlow<AssistantWaveState> = _assistantWaveState.asStateFlow()
+
+    private val _systemRecordingActive = MutableStateFlow(false)
+    val systemRecordingActive: StateFlow<Boolean> = _systemRecordingActive.asStateFlow()
 
     @Volatile
     var mediaControlDelegate: MediaControlDelegate? = null
@@ -162,5 +185,17 @@ object CoronaEventBus {
         if (id == null || current.id == id) {
             _edgeLightEvent.value = null
         }
+    }
+
+    fun updateUnlockAnimState(state: UnlockAnimState) {
+        _unlockAnimState.value = state
+    }
+
+    fun updateAssistantWaveState(state: AssistantWaveState) {
+        _assistantWaveState.value = state
+    }
+
+    fun updateSystemRecordingActive(active: Boolean) {
+        _systemRecordingActive.value = active
     }
 }

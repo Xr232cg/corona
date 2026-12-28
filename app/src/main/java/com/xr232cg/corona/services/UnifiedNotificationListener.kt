@@ -154,20 +154,19 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
             drawableToBitmap(drawable, 72)
         }.getOrNull()
 
+        val actions = ActivityParser.extractActions(this, notification, sbn.packageName)
         var replyAction: NotificationReplyAction? = null
         var markReadIntent: PendingIntent? = null
 
-        notification.actions?.forEach { action ->
-            val remoteInputs = action.remoteInputs
-            if (replyAction == null && !remoteInputs.isNullOrEmpty() && action.actionIntent != null) {
+        actions.forEach { action ->
+            if (replyAction == null && action.remoteInput != null) {
                 replyAction = NotificationReplyAction(
-                    label = action.title?.toString() ?: "Reply",
-                    remoteInput = remoteInputs[0],
+                    label = action.title.ifBlank { "Reply" },
+                    remoteInput = action.remoteInput,
                     actionIntent = action.actionIntent
                 )
             }
-            val actionTitle = action.title?.toString().orEmpty()
-            if (markReadIntent == null && action.actionIntent != null && isMarkReadTitle(actionTitle)) {
+            if (markReadIntent == null && isMarkReadTitle(action.title)) {
                 markReadIntent = action.actionIntent
             }
         }
@@ -186,7 +185,8 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
                 isScreenshot = isScreenshot,
                 replyAction = replyAction,
                 markReadIntent = markReadIntent,
-                contentIntent = notification.contentIntent
+                contentIntent = notification.contentIntent,
+                actions = actions
             )
         )
     }

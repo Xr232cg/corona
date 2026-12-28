@@ -1,6 +1,7 @@
 package com.xr232cg.corona.core.data
 
 import android.content.Context
+import android.graphics.Color
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -39,7 +40,14 @@ data class IslandConfig(
     val energyRingThicknessDp: Float = 2.5f,
     val edgeLightingEnabled: Boolean = false,
     val edgeLightingDurationMs: Long = 2000L,
-    val quickActionsEnabled: Boolean = true
+    val islandLongPressAction: String = "OPEN_APP",
+    val accentColorMode: String = "DYNAMIC",
+    val customAccentColor: Int = Color.parseColor("#0A84FF"),
+    val capsuleBorderGlowEnabled: Boolean = false,
+    val mediaProgressStyle: String = "WAVE",
+    val idleTapBounceEnabled: Boolean = true,
+    val unlockAnimEnabled: Boolean = true,
+    val assistantWaveformEnabled: Boolean = true
 )
 
 class IslandConfigStore(private val context: Context) {
@@ -68,7 +76,14 @@ class IslandConfigStore(private val context: Context) {
         val ENERGY_RING_THICKNESS_DP = floatPreferencesKey("energy_ring_thickness_dp")
         val EDGE_LIGHTING_ENABLED = booleanPreferencesKey("edge_lighting_enabled")
         val EDGE_LIGHTING_DURATION_MS = longPreferencesKey("edge_lighting_duration_ms")
-        val QUICK_ACTIONS_ENABLED = booleanPreferencesKey("quick_actions_enabled")
+        val ISLAND_LONG_PRESS_ACTION = stringPreferencesKey("island_long_press_action")
+        val ACCENT_COLOR_MODE = stringPreferencesKey("accent_color_mode")
+        val CUSTOM_ACCENT_COLOR = intPreferencesKey("custom_accent_color")
+        val CAPSULE_BORDER_GLOW_ENABLED = booleanPreferencesKey("capsule_border_glow_enabled")
+        val MEDIA_PROGRESS_STYLE = stringPreferencesKey("media_progress_style")
+        val IDLE_TAP_BOUNCE_ENABLED = booleanPreferencesKey("idle_tap_bounce_enabled")
+        val UNLOCK_ANIM_ENABLED = booleanPreferencesKey("unlock_anim_enabled")
+        val ASSISTANT_WAVEFORM_ENABLED = booleanPreferencesKey("assistant_waveform_enabled")
     }
 
     val configFlow: Flow<IslandConfig> = context.dataStore.data.map { prefs ->
@@ -102,7 +117,20 @@ class IslandConfigStore(private val context: Context) {
             energyRingThicknessDp = (prefs[Keys.ENERGY_RING_THICKNESS_DP] ?: 2.5f).coerceIn(1f, 8f),
             edgeLightingEnabled = prefs[Keys.EDGE_LIGHTING_ENABLED] ?: false,
             edgeLightingDurationMs = (prefs[Keys.EDGE_LIGHTING_DURATION_MS] ?: 2000L).coerceIn(1000L, 4000L),
-            quickActionsEnabled = prefs[Keys.QUICK_ACTIONS_ENABLED] ?: true
+            islandLongPressAction = prefs[Keys.ISLAND_LONG_PRESS_ACTION]?.takeIf {
+                it == "OPEN_APP" || it == "PRIMARY_ACTION" || it == "VOICE_ASSISTANT" || it == "NONE"
+            } ?: "OPEN_APP",
+            accentColorMode = prefs[Keys.ACCENT_COLOR_MODE]?.takeIf {
+                it == "DYNAMIC" || it == "CUSTOM"
+            } ?: "DYNAMIC",
+            customAccentColor = prefs[Keys.CUSTOM_ACCENT_COLOR] ?: Color.parseColor("#0A84FF"),
+            capsuleBorderGlowEnabled = prefs[Keys.CAPSULE_BORDER_GLOW_ENABLED] ?: false,
+            mediaProgressStyle = prefs[Keys.MEDIA_PROGRESS_STYLE]?.takeIf {
+                it == "WAVE" || it == "PILL"
+            } ?: "WAVE",
+            idleTapBounceEnabled = prefs[Keys.IDLE_TAP_BOUNCE_ENABLED] ?: true,
+            unlockAnimEnabled = prefs[Keys.UNLOCK_ANIM_ENABLED] ?: true,
+            assistantWaveformEnabled = prefs[Keys.ASSISTANT_WAVEFORM_ENABLED] ?: true
         )
     }
 
@@ -132,7 +160,14 @@ class IslandConfigStore(private val context: Context) {
             prefs[Keys.ENERGY_RING_THICKNESS_DP] = config.energyRingThicknessDp.coerceIn(1f, 8f)
             prefs[Keys.EDGE_LIGHTING_ENABLED] = config.edgeLightingEnabled
             prefs[Keys.EDGE_LIGHTING_DURATION_MS] = config.edgeLightingDurationMs.coerceIn(1000L, 4000L)
-            prefs[Keys.QUICK_ACTIONS_ENABLED] = config.quickActionsEnabled
+            prefs[Keys.ISLAND_LONG_PRESS_ACTION] = config.islandLongPressAction
+            prefs[Keys.ACCENT_COLOR_MODE] = if (config.accentColorMode == "CUSTOM") "CUSTOM" else "DYNAMIC"
+            prefs[Keys.CUSTOM_ACCENT_COLOR] = config.customAccentColor
+            prefs[Keys.CAPSULE_BORDER_GLOW_ENABLED] = config.capsuleBorderGlowEnabled
+            prefs[Keys.MEDIA_PROGRESS_STYLE] = if (config.mediaProgressStyle == "PILL") "PILL" else "WAVE"
+            prefs[Keys.IDLE_TAP_BOUNCE_ENABLED] = config.idleTapBounceEnabled
+            prefs[Keys.UNLOCK_ANIM_ENABLED] = config.unlockAnimEnabled
+            prefs[Keys.ASSISTANT_WAVEFORM_ENABLED] = config.assistantWaveformEnabled
         }
     }
 }

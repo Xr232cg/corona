@@ -10,23 +10,33 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.model.ActivityType
+import com.xr232cg.corona.core.model.IslandAction
 import com.xr232cg.corona.core.model.IslandActivity
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 
 object ActivityParser {
 
     private const val TAG_TIMER = "CoronaTimer"
+    private const val TAG_CALL = "CoronaCall"
 
     private val CLOCK_PACKAGES = setOf(
         "com.sec.android.app.clockpackage",
         "com.google.android.deskclock",
         "com.android.deskclock"
+    )
+
+    val VOIP_PACKAGES = setOf(
+        "com.discord",
+        "jp.naver.line.android",
+        "com.instagram.android"
     )
 
     private val DELIVERY_PACKAGES = setOf(
@@ -35,7 +45,24 @@ object ActivityParser {
         "com.foodpanda.android"
     )
 
-    private val CALL_KEYWORDS = listOf("通話中", "來電", "ongoing call", "calling", "in call")
+    private val RECORDING_PACKAGES = setOf(
+        "com.sec.android.app.voicenote",
+        "com.google.android.apps.recorder"
+    )
+
+    private val RECORDING_KEYWORDS = listOf(
+        "錄音", "recording", "voice recorder", "錄製中", "voice note", "sound recorder"
+    )
+
+    private val CALL_KEYWORDS = listOf(
+        "通話中", "來電", "ongoing call", "calling", "in call",
+        "語音", "視訊", "通話", "voice", "video call", "audio call",
+        "connected", "ringing", "響鈴", "正在通話"
+    )
+    private val CALL_ACTION_KEYWORDS = listOf(
+        "掛斷", "結束", "靜音", "接聽", "拒接",
+        "hang up", "decline", "answer", "leave", "disconnect", "mute"
+    )
     private val DELIVERY_KEYWORDS = listOf("外送", "送達", "取餐", "外送員", "delivering", "arriving")
     private val TIMER_KEYWORDS = listOf("計時器", "timer", "碼表", "stopwatch", "倒數", "鬧鐘", "alarm")
     private val PAUSED_KEYWORDS = listOf("暫停", "paused", "pause")
@@ -48,7 +75,13 @@ object ActivityParser {
         val targetEpochMs: Long = 0L,
         val isCountDown: Boolean = false,
         val isPaused: Boolean = false,
-        val displayTimeText: String = ""
+        val displayTimeText: String = "",
+        val source: String = "none"
+    )
+
+    private data class RemoteViewsCandidate(
+        val label: String,
+        val rv: android.widget.RemoteViews
     )
 
     fun isScreenshotCandidate(sbn: StatusBarNotification, title: String, text: String): Boolean {
@@ -67,6 +100,49 @@ object ActivityParser {
                 combined.contains("螢幕擷取")
         }
         return false
+    }
+
+    fun extractActions(context: Context, notification: Notification, pkg: String): List<IslandAction> {
+        val rawActions = notification.actions ?: return emptyList()
+        val pkgContext = runCatching {
+            context.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
+        }.getOrDefault(context)
+
+        return rawActions.mapNotNull { action ->
+            val pendingIntent = action.actionIntent ?: return@mapNotNull null
+            val iconBitmap = runCatching {
+                val drawable = action.getIcon()?.loadDrawable(pkgContext)
+                    ?: action.getIcon()?.loadDrawable(context)
+                drawable?.let { d ->
+                    val size = 48
+                    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    d.setBounds(0, 0, size, size)
+                    d.draw(canvas)
+                    bmp
+                }
+            }.getOrNull()
+
+            val semantic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                action.semanticAction
+            } else 0
+            val contextual = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                action.isContextual
+            } else false
+            val authReq = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                action.isAuthenticationRequired
+            } else false
+
+            IslandAction(
+                title = action.title?.toString()?.trim().orEmpty(),
+                icon = iconBitmap,
+                actionIntent = pendingIntent,
+                remoteInput = action.remoteInputs?.firstOrNull(),
+                semanticAction = semantic,
+                isContextual = contextual,
+                isAuthenticationRequired = authReq
+            )
+        }
     }
 
     fun parse(context: Context, sbn: StatusBarNotification): IslandActivity? {
@@ -94,10 +170,25 @@ object ActivityParser {
         val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notification.channelId.orEmpty()
         } else ""
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
 
         val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val progress = extras.getInt(Notification.EXTRA_PROGRESS, -1)
         val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+
+        val actions = extractActions(context, notification, pkg)
+        val isOngoingOrFgs = (flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
+            (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
+
+        if (pkg in VOIP_PACKAGES && isOngoingOrFgs) {
+            val actionTitles = actions.map { it.title }
+            Log.d(
+                TAG_CALL,
+                "pkg=$pkg ch=$channelId cat=${notification.category} template='$template' " +
+                    "flags=$flags showChrono=$usesChronometer when=${notification.`when`} " +
+                    "title='$title' text='$text' actions=$actionTitles"
+            )
+        }
 
         val type = classifyType(
             notification = notification,
@@ -109,13 +200,15 @@ object ActivityParser {
             progress = progress,
             progressMax = progressMax,
             indeterminate = indeterminate,
-            template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+            template = template,
+            actions = actions
         ) ?: return null
 
-        val timerResult = if (type == ActivityType.TIMER || type == ActivityType.CALL) {
+        val timerResult = if (type == ActivityType.TIMER || type == ActivityType.CALL || type == ActivityType.RECORDING) {
             resolveTimerOrCallTiming(
                 context = context,
                 notification = notification,
+                type = type,
                 pkg = pkg,
                 channelId = channelId,
                 postTime = sbn.postTime,
@@ -123,7 +216,8 @@ object ActivityParser {
                 isCountDownExtra = isCountDownExtra,
                 title = title,
                 text = text,
-                subText = subText
+                subText = subText,
+                actions = actions
             )
         } else {
             TimerParseResult()
@@ -162,6 +256,7 @@ object ActivityParser {
             displayTimeText = timerResult.displayTimeText,
             accentColor = ActivityType.defaultAccentColor(type),
             contentIntent = notification.contentIntent,
+            actions = actions,
             updatedAt = System.currentTimeMillis()
         )
     }
@@ -176,33 +271,60 @@ object ActivityParser {
         progress: Int,
         progressMax: Int,
         indeterminate: Boolean,
-        template: String
+        template: String,
+        actions: List<IslandAction>
     ): ActivityType? {
         val category = notification.category
         val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val isFgs = (notification.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
+        val isOngoingOrFgs = isOngoing || isFgs
         val combinedLower = "$channelId $title $text".lowercase(Locale.ROOT)
+        val hasCallSemanticAction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            actions.any { it.semanticAction == Notification.Action.SEMANTIC_ACTION_CALL }
+        } else false
+        val hasCallActionKeyword = actions.any { act ->
+            val t = act.title.lowercase(Locale.ROOT)
+            CALL_ACTION_KEYWORDS.any { t.contains(it) }
+        }
 
+        // 1. 通話（含 Discord / LINE / Instagram VoIP 通話）
         if (category == Notification.CATEGORY_CALL ||
             template.contains("CallStyle", ignoreCase = true) ||
+            hasCallSemanticAction ||
+            (pkg in VOIP_PACKAGES && isOngoingOrFgs &&
+                (CALL_KEYWORDS.any { combinedLower.contains(it) } || hasCallActionKeyword)) ||
             (usesChronometer && CALL_KEYWORDS.any { combinedLower.contains(it) })
         ) {
             return ActivityType.CALL
         }
 
+        // 1.5 錄音狀態（三星語音錄製 / Google Recorder / 其他錄音 App）
+        if (isOngoingOrFgs && (
+                pkg in RECORDING_PACKAGES ||
+                    RECORDING_KEYWORDS.any { combinedLower.contains(it) }
+                ) &&
+            !combinedLower.contains("已儲存") && !combinedLower.contains("saved")
+        ) {
+            return ActivityType.RECORDING
+        }
+
+        // 2. 計時器 / 碼表 / 鬧鐘
         if (category == Notification.CATEGORY_ALARM ||
             category == Notification.CATEGORY_STOPWATCH ||
-            (pkg in CLOCK_PACKAGES && (isOngoing || usesChronometer || TIMER_KEYWORDS.any { combinedLower.contains(it) })) ||
+            (pkg in CLOCK_PACKAGES && (isOngoingOrFgs || usesChronometer || TIMER_KEYWORDS.any { combinedLower.contains(it) })) ||
             (usesChronometer && isOngoing)
         ) {
             return ActivityType.TIMER
         }
 
+        // 3. 導航
         if (category == Notification.CATEGORY_NAVIGATION ||
             (pkg == "com.google.android.apps.maps" && isOngoing)
         ) {
             return ActivityType.NAVIGATION
         }
 
+        // 4. 外送進度
         val hasProgress = (progressMax > 0 && progress in 0 until progressMax) || indeterminate
         if ((pkg in DELIVERY_PACKAGES && (isOngoing || hasProgress)) ||
             ((isOngoing || hasProgress) && DELIVERY_KEYWORDS.any { combinedLower.contains(it) })
@@ -210,6 +332,7 @@ object ActivityParser {
             return ActivityType.DELIVERY
         }
 
+        // 5. 下載進度
         if (hasProgress && title.isNotBlank()) {
             return ActivityType.DOWNLOAD
         }
@@ -220,6 +343,7 @@ object ActivityParser {
     private fun resolveTimerOrCallTiming(
         context: Context,
         notification: Notification,
+        type: ActivityType,
         pkg: String,
         channelId: String,
         postTime: Long,
@@ -227,24 +351,39 @@ object ActivityParser {
         isCountDownExtra: Boolean,
         title: String,
         text: String,
-        subText: String
+        subText: String,
+        actions: List<IslandAction>
     ): TimerParseResult {
-        val combined = "$title $text $subText".lowercase(Locale.ROOT)
+        val combined = "$channelId $title $text $subText".lowercase(Locale.ROOT)
         val isPausedText = PAUSED_KEYWORDS.any { combined.contains(it) }
         val now = System.currentTimeMillis()
         val isClockPkg = pkg in CLOCK_PACKAGES
-        val inferredCountDown = isCountDownExtra ||
-            combined.contains("計時器") ||
-            combined.contains("timer") ||
-            combined.contains("倒數")
+        val isAlarmCategory = notification.category == Notification.CATEGORY_ALARM
+        val inferredCountDown = type == ActivityType.TIMER && !isAlarmCategory && (
+            isCountDownExtra ||
+                combined.contains("計時器") ||
+                combined.contains("timer") ||
+                combined.contains("倒數")
+            )
 
-        var targetEpochMs = if (usesChronometer && notification.`when` > 0L) notification.`when` else 0L
+        val whenMatchesPostTime = notification.`when` > 0L && postTime > 0L &&
+            abs(notification.`when` - postTime) < 2000L
+
+        var targetEpochMs = 0L
+        var source = "none"
+        if (usesChronometer && notification.`when` > 0L) {
+            targetEpochMs = notification.`when`
+            source = "extras"
+        } else if (isClockPkg && inferredCountDown && !isAlarmCategory &&
+            notification.`when` > now + 2000L && !whenMatchesPostTime
+        ) {
+            targetEpochMs = notification.`when`
+            source = "when"
+        }
+
         var isCountDown = inferredCountDown
         var isPaused = isPausedText
         var displayTimeText = ""
-
-        val whenMatchesPostTime = notification.`when` > 0L && postTime > 0L &&
-            kotlin.math.abs(notification.`when` - postTime) < 2000L
 
         val needsRemoteFallback = isClockPkg && (
             targetEpochMs == 0L ||
@@ -253,17 +392,35 @@ object ActivityParser {
                 isPaused
             )
 
-        if (needsRemoteFallback) {
-            val rvResult = parseFromRemoteViews(context, notification, isCountDown)
+        if (needsRemoteFallback || (type == ActivityType.CALL && targetEpochMs == 0L)) {
+            val rvResult = parseFromRemoteViews(
+                context = context,
+                notification = notification,
+                pkg = pkg,
+                defaultCountDown = isCountDown,
+                logActions = isClockPkg && actions.isEmpty()
+            )
             if (rvResult != null) {
-                if (rvResult.targetEpochMs > 0L) targetEpochMs = rvResult.targetEpochMs
+                if (rvResult.targetEpochMs > 0L) {
+                    targetEpochMs = rvResult.targetEpochMs
+                    source = rvResult.source
+                } else if (rvResult.displayTimeText.isNotBlank() && source == "none") {
+                    source = rvResult.source
+                }
                 if (rvResult.displayTimeText.isNotBlank()) displayTimeText = rvResult.displayTimeText
                 isCountDown = rvResult.isCountDown || isCountDown
                 isPaused = rvResult.isPaused || isPaused
             }
         }
 
-        val isClockTimeGuarded = notification.category == Notification.CATEGORY_ALARM ||
+        // 通話 / 錄音類型若無 Chronometer 但有 notification.when，以 when 作為正計時起點
+        if ((type == ActivityType.CALL || type == ActivityType.RECORDING) && targetEpochMs == 0L && notification.`when` > 0L) {
+            targetEpochMs = notification.`when`
+            isCountDown = false
+            source = if (type == ActivityType.RECORDING) "rec-when" else "call-when"
+        }
+
+        val isClockTimeGuarded = isAlarmCategory ||
             CLOCK_TIME_GUARD_KEYWORDS.any { combined.contains(it) }
 
         if (displayTimeText.isBlank() && (targetEpochMs == 0L || whenMatchesPostTime || isPaused)) {
@@ -271,10 +428,16 @@ object ActivityParser {
             if (match != null) {
                 val parsedMs = parseMatchedDurationMs(match)
                 displayTimeText = match.value
+                source = "fallback-regex"
                 if (!isClockTimeGuarded && !isPaused && parsedMs > 0L && isCountDown) {
                     targetEpochMs = now + parsedMs
                 }
             }
+        }
+
+        // 倒數超時防呆
+        if (isCountDown && targetEpochMs > 0L && targetEpochMs < now) {
+            targetEpochMs = now
         }
 
         if (isClockPkg) {
@@ -284,14 +447,16 @@ object ActivityParser {
             val hasBigContent = notification.bigContentView != null
             @Suppress("DEPRECATION")
             val hasHeadsUp = notification.headsUpContentView != null
-            val remainingMs = if (targetEpochMs > 0L && isCountDown) targetEpochMs - now else 0L
+            val remainingMs = if (targetEpochMs > 0L && isCountDown) (targetEpochMs - now).coerceAtLeast(0L) else 0L
+            val actionTitles = actions.map { it.title }
             val extrasDump = formatNonBitmapExtras(notification)
             Log.d(
                 TAG_TIMER,
                 "pkg=$pkg ch=$channelId cat=${notification.category} flags=${notification.flags} " +
                     "when=${notification.`when`} postTime=$postTime now=$now elapsed=${SystemClock.elapsedRealtime()} " +
-                    "showChrono=$usesChronometer countDown=$isCountDown title='$title' text='$text' " +
+                    "showChrono=$usesChronometer countDown=$isCountDown source=$source title='$title' text='$text' " +
                     "hasCV=$hasContent hasBigCV=$hasBigContent hasHeadsUpCV=$hasHeadsUp " +
+                    "actionsCount=${actions.size} actionTitles=$actionTitles " +
                     "remainingMs=$remainingMs paused=$isPaused disp='$displayTimeText' extras={$extrasDump}"
             )
         }
@@ -300,7 +465,8 @@ object ActivityParser {
             targetEpochMs = targetEpochMs,
             isCountDown = isCountDown,
             isPaused = isPaused,
-            displayTimeText = displayTimeText
+            displayTimeText = displayTimeText,
+            source = source
         )
     }
 
@@ -317,30 +483,68 @@ object ActivityParser {
     private fun parseFromRemoteViews(
         context: Context,
         notification: Notification,
-        defaultCountDown: Boolean
+        pkg: String,
+        defaultCountDown: Boolean,
+        logActions: Boolean
     ): TimerParseResult? {
-        val candidates = listOfNotNull(
-            notification.bigContentView,
-            notification.contentView,
-            notification.headsUpContentView
-        )
+        val pkgContext = runCatching {
+            context.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
+        }.onFailure {
+            Log.w(TAG_TIMER, "createPackageContext failed for pkg=$pkg", it)
+        }.getOrDefault(context)
+
+        val candidates = mutableListOf<RemoteViewsCandidate>()
+        notification.bigContentView?.let { candidates.add(RemoteViewsCandidate("bigContentView", it)) }
+        notification.contentView?.let { candidates.add(RemoteViewsCandidate("contentView", it)) }
+        notification.headsUpContentView?.let { candidates.add(RemoteViewsCandidate("headsUpContentView", it)) }
+
+        if (candidates.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching {
+                val builder = Notification.Builder.recoverBuilder(pkgContext, notification)
+                builder.createBigContentView()?.let { candidates.add(RemoteViewsCandidate("recoveredBig", it)) }
+                builder.createContentView()?.let { candidates.add(RemoteViewsCandidate("recoveredContent", it)) }
+                builder.createHeadsUpContentView()?.let { candidates.add(RemoteViewsCandidate("recoveredHeadsUp", it)) }
+            }.onFailure {
+                Log.w(TAG_TIMER, "recoverBuilder failed for pkg=$pkg", it)
+            }
+        }
+
         if (candidates.isEmpty()) return null
 
         val isClockTimeGuarded = notification.category == Notification.CATEGORY_ALARM
+        var bestTextCandidate: TimerParseResult? = null
 
-        for ((index, rv) in candidates.withIndex()) {
+        for (candidate in candidates) {
             val result = runCatching {
-                val host = FrameLayout(context)
-                val inflated = rv.apply(context, host)
+                val host = FrameLayout(pkgContext)
+                val inflated = try {
+                    candidate.rv.apply(pkgContext, host)
+                } catch (e: Throwable) {
+                    Log.w(TAG_TIMER, "rv.apply with pkgContext failed (${candidate.label}), fallback to base context", e)
+                    candidate.rv.apply(context, FrameLayout(context))
+                }
+
                 val chronos = mutableListOf<Chronometer>()
-                val texts = mutableListOf<String>()
-                collectViews(inflated, chronos, texts)
-                Log.d(TAG_TIMER, "RV[$index] inflated: chronos=${chronos.size} texts=$texts")
+                val visibleTexts = mutableListOf<String>()
+                val hiddenTexts = mutableListOf<String>()
+                val rvButtonLabels = mutableListOf<String>()
+                collectViews(inflated, chronos, visibleTexts, hiddenTexts, rvButtonLabels)
+
+                Log.d(
+                    TAG_TIMER,
+                    "RV[${candidate.label}] inflated: chronos=${chronos.size} visibleTexts=$visibleTexts hiddenTexts=$hiddenTexts"
+                )
+                if (logActions && rvButtonLabels.isNotEmpty()) {
+                    Log.d(TAG_TIMER, "RV[${candidate.label}] buttons=$rvButtonLabels")
+                }
 
                 val now = System.currentTimeMillis()
                 val elapsedNow = SystemClock.elapsedRealtime()
 
+                // 優先掃描所有 Chronometer，不提早中斷，偏好 VISIBLE 且有效的正數時間
+                var bestChrono: TimerParseResult? = null
                 for (c in chronos) {
+                    val isVisible = c.visibility == View.VISIBLE
                     val baseElapsed = c.base
                     val countDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         c.isCountDown
@@ -352,22 +556,33 @@ object ActivityParser {
                     val textStr = c.text?.toString().orEmpty()
                     Log.d(
                         TAG_TIMER,
-                        "RV[$index] Chrono: base=$baseElapsed elapsedNow=$elapsedNow countDown=$countDown diffMs=$diffMs text='$textStr'"
+                        "RV[${candidate.label}] Chrono: visible=$isVisible base=$baseElapsed elapsedNow=$elapsedNow " +
+                            "countDown=$countDown diffMs=$diffMs text='$textStr'"
                     )
+                    if (!isVisible) continue
                     if (baseElapsed > 0L && (!countDown || epochMs > now)) {
-                        return@runCatching TimerParseResult(
+                        val candidateRes = TimerParseResult(
                             targetEpochMs = epochMs,
                             isCountDown = countDown,
                             isPaused = false,
-                            displayTimeText = if (textStr == "00:00") "" else textStr
+                            displayTimeText = if (textStr == "00:00") "" else textStr,
+                            source = "RV-chrono:${candidate.label}"
                         )
+                        if (textStr != "00:00") {
+                            return@runCatching candidateRes
+                        }
+                        if (bestChrono == null) {
+                            bestChrono = candidateRes
+                        }
                     }
                 }
+                if (bestChrono != null) return@runCatching bestChrono
 
-                val joinedLower = texts.joinToString(" ").lowercase(Locale.ROOT)
+                // 次之掃描可見 TextView 中的時間格式
+                val joinedLower = visibleTexts.joinToString(" ").lowercase(Locale.ROOT)
                 val paused = PAUSED_KEYWORDS.any { joinedLower.contains(it) }
                 val guarded = isClockTimeGuarded || CLOCK_TIME_GUARD_KEYWORDS.any { joinedLower.contains(it) }
-                for (t in texts) {
+                for (t in visibleTexts) {
                     val match = TIME_REGEX.find(t)
                     if (match != null && match.value != "00:00") {
                         val parsedMs = parseMatchedDurationMs(match)
@@ -376,34 +591,60 @@ object ActivityParser {
                         } else {
                             0L
                         }
-                        return@runCatching TimerParseResult(
+                        val textRes = TimerParseResult(
                             targetEpochMs = target,
                             isCountDown = defaultCountDown,
                             isPaused = paused,
-                            displayTimeText = match.value
+                            displayTimeText = match.value,
+                            source = "RV-text:${candidate.label}"
                         )
+                        if (target > 0L) {
+                            return@runCatching textRes
+                        }
+                        if (bestTextCandidate == null) {
+                            bestTextCandidate = textRes
+                        }
                     }
                 }
                 null
             }.onFailure {
-                Log.w(TAG_TIMER, "RV[$index] RemoteViews parse failed", it)
+                Log.w(TAG_TIMER, "RV[${candidate.label}] RemoteViews parse failed", it)
             }.getOrNull()
 
             if (result != null) return result
         }
-        return null
+        return bestTextCandidate
     }
 
-    private fun collectViews(view: View, chronos: MutableList<Chronometer>, texts: MutableList<String>) {
+    private fun collectViews(
+        view: View,
+        chronos: MutableList<Chronometer>,
+        visibleTexts: MutableList<String>,
+        hiddenTexts: MutableList<String>,
+        buttonLabels: MutableList<String>
+    ) {
         when (view) {
             is Chronometer -> chronos.add(view)
+            is Button -> {
+                val str = view.text?.toString()?.trim().orEmpty()
+                if (str.isNotEmpty() && view.visibility == View.VISIBLE) {
+                    buttonLabels.add(str)
+                    visibleTexts.add(str)
+                }
+            }
             is TextView -> {
                 val str = view.text?.toString()?.trim().orEmpty()
-                if (str.isNotEmpty()) texts.add(str)
+                if (str.isNotEmpty()) {
+                    if (view.visibility == View.VISIBLE) {
+                        visibleTexts.add(str)
+                    } else {
+                        hiddenTexts.add(str)
+                    }
+                }
             }
             is ViewGroup -> {
                 for (i in 0 until view.childCount) {
-                    collectViews(view.getChildAt(i), chronos, texts)
+                    collectViews(view.getChildAt(i), chronos, visibleTexts, hiddenTexts, buttonLabels)
                 }
             }
         }
@@ -431,7 +672,7 @@ object ActivityParser {
         indeterminate: Boolean
     ): Pair<String, Int> {
         return when (type) {
-            ActivityType.CALL, ActivityType.TIMER -> {
+            ActivityType.CALL, ActivityType.RECORDING, ActivityType.TIMER -> {
                 when {
                     timer.isPaused && timer.displayTimeText.isNotBlank() -> timer.displayTimeText to 0
                     timer.targetEpochMs > 0L ->
@@ -473,10 +714,10 @@ object ActivityParser {
         val now = System.currentTimeMillis()
         val totalSec = if (isCountDown) {
             val remaining = (targetEpochMs - now).coerceAtLeast(0L)
-            ceil(remaining / 1000.0).toLong()
+            ceil(remaining / 1000.0).toLong().coerceAtLeast(0L)
         } else {
             val elapsed = (now - targetEpochMs).coerceAtLeast(0L)
-            elapsed / 1000L
+            (elapsed / 1000L).coerceAtLeast(0L)
         }
         val hours = totalSec / 3600L
         val mins = (totalSec % 3600L) / 60L

@@ -13,6 +13,8 @@
     <string name="island_close">Close</string>
 
     <string name="activity_call">On Call</string>
+    <string name="activity_recording">Recording</string>
+    <string name="activity_recording_short">REC</string>
     <string name="activity_timer">Timer</string>
     <string name="activity_stopwatch">Stopwatch</string>
     <string name="activity_alarm">Alarm</string>
@@ -131,23 +133,36 @@
     <string name="features_shizuku_ok">WRITE_SECURE_SETTINGS granted via Shizuku</string>
     <string name="features_shizuku_fail">Shizuku grant failed</string>
     <string name="features_suppress_headsup">Suppress System Heads-up Banners</string>
+    <string name="features_headsup_oneui_note">On Samsung One UI, apps like LINE or Discord may use Brief Pop-up style or per-channel pop-up settings. If banners still appear (or after reboot), adjust them in System Notification Settings.</string>
+    <string name="features_open_notif_settings">Open Notification Settings</string>
 
-    <string name="features_quick_actions_title">Island Quick Actions</string>
-    <string name="features_quick_actions_enable">Enable Quick Actions &amp; Clipboard</string>
-    <string name="features_quick_actions_sub">Long-press the island for torch, screenshot, lock screen, camera, sound mode, and clipboard</string>
+    <string name="features_long_press_title">Island Long-Press Action</string>
+    <string name="features_long_press_sub">Choose what happens when you long-press the Dynamic Island</string>
+    <string name="long_press_open_app">Open App</string>
+    <string name="long_press_primary_action">Primary Action</string>
+    <string name="long_press_voice_assistant">Voice Assistant</string>
+    <string name="long_press_none">Disabled</string>
 
-    <string name="qa_title">Quick Actions</string>
-    <string name="qa_torch">Torch</string>
-    <string name="qa_torch_unavailable">Flashlight unavailable</string>
-    <string name="qa_screenshot">Screenshot</string>
-    <string name="qa_lock_screen">Lock</string>
-    <string name="qa_camera">Camera</string>
-    <string name="qa_camera_unavailable">Camera app not found</string>
-    <string name="qa_sound_ring">Ring</string>
-    <string name="qa_sound_vibrate">Vibrate</string>
-    <string name="qa_sound_silent">Silent</string>
-    <string name="qa_dnd_policy_required">Grant Do Not Disturb access to switch to Silent mode</string>
-    <string name="qa_clipboard_empty">Clipboard empty (tap to read)</string>
-    <string name="qa_clipboard_copied">Copied to clipboard</string>
-    <string name="qa_requires_api28">Requires Android 9+</string>
+    <string name="unlock_scanning">Scanning…</string>
+    <string name="unlock_unlocked">Unlocked</string>
+    <string name="assistant_listening">Listening…</string>
+    <string name="assistant_speaking">Speaking…</string>
+
+    <string name="appearance_accent_title">Accent Color &amp; Capsule Style</string>
+    <string name="appearance_accent_mode">Color Source</string>
+    <string name="appearance_accent_dynamic">Dynamic (Album Art)</string>
+    <string name="appearance_accent_custom">Custom Palette</string>
+    <string name="appearance_custom_color_label">Custom Accent Swatches</string>
+    <string name="appearance_border_glow">Capsule Border Glow</string>
+    <string name="appearance_border_glow_sub">Render a subtle accent outline around the Dynamic Island</string>
+    <string name="appearance_progress_style_title">Media Progress Bar Style</string>
+    <string name="appearance_progress_wave">Dynamic Wave</string>
+    <string name="appearance_progress_pill">Glowing Pill</string>
+    <string name="appearance_effects_title">Micro-Interactions &amp; Effects</string>
+    <string name="appearance_idle_bounce">Idle Tap Bounce</string>
+    <string name="appearance_idle_bounce_sub">Play a jelly spring feedback when tapping the idle capsule</string>
+    <string name="appearance_unlock_anim">Face / Fingerprint Unlock Animation</string>
+    <string name="appearance_unlock_anim_sub">Show scanning brackets and checkmark glow when unlocking</string>
+    <string name="appearance_assistant_wave">Voice Assistant Waveform</string>
+    <string name="appearance_assistant_wave_sub">Show listening / speaking waveform after launching assistant</string>
 </resources>

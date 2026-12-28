@@ -24,6 +24,8 @@
     <string name="appearance_border_glow">膠囊外框微光描邊</string>
     <string name="appearance_border_glow_sub">依強調色於膠囊外框顯示微光線條</string>
     <string name="appearance_card_title">挖孔位置與大小校準（即時生效）</string>
+    <string name="appearance_compact_events">精簡系統事件膠囊</string>
+    <string name="appearance_compact_events_sub">解鎖、充電、靜音等簡易提示改以等高三欄膠囊呈現</string>
     <string name="appearance_corner">圓角 (%1$d dp)</string>
     <string name="appearance_custom_color_label">預設高質感色票</string>
     <string name="appearance_disabled_banner">目前動態島總開關已關閉，數值仍可預先調整。</string>
@@ -96,10 +98,13 @@
     <string name="features_notif_duration">通知展開停留時間 (%1$d 秒)</string>
     <string name="features_notif_enable">啟用通知彈窗</string>
     <string name="features_notif_enable_sub">收到高優先級通知時於動態島自動展開</string>
+    <string name="features_notif_filter_title">應用程式通知過濾</string>
+    <string name="features_notif_gestures_title">通知互動手勢</string>
     <string name="features_notif_reply">顯示快速回覆與已讀按鈕</string>
     <string name="features_notif_reply_sub">支援 RemoteInput 直接回覆與標記已讀</string>
     <string name="features_notif_title">通知彈窗</string>
     <string name="features_open_notif_settings">開啟系統通知設定</string>
+    <string name="features_output_mode_title">媒體輸出面板模式</string>
     <string name="features_shizuku_btn">Shizuku 一鍵授權</string>
     <string name="features_shizuku_fail">Shizuku 授權失敗</string>
     <string name="features_shizuku_ok">已透過 Shizuku 授權 WRITE_SECURE_SETTINGS</string>
@@ -183,6 +188,31 @@
     <string msgid="5460405025248574620" name="m3c_tooltip_pane_description">"工具提示"</string>
     <string msgid="542007171693138492" name="navigation_menu">"導覽選單"</string>
     <string msgid="6610465462668679431" name="not_selected">"未選取"</string>
+    <string name="notif_filter_all">全部</string>
+    <string name="notif_filter_blacklist">黑名單</string>
+    <string name="notif_filter_cancel">取消</string>
+    <string name="notif_filter_dialog_title">選擇應用程式</string>
+    <string name="notif_filter_edit_btn">編輯名單（已選 %1$d 個）</string>
+    <string name="notif_filter_include_system">顯示系統應用程式</string>
+    <string name="notif_filter_loading">載入應用程式中…</string>
+    <string name="notif_filter_protect_critical">保護通話／計時器／錄音</string>
+    <string name="notif_filter_protect_critical_sub">不受黑白名單影響，持續顯示關鍵活動</string>
+    <string name="notif_filter_save">儲存</string>
+    <string name="notif_filter_search_hint">搜尋名稱或套件名…</string>
+    <string name="notif_filter_whitelist">白名單</string>
+    <string name="notif_gesture_dismiss_system">同時自系統通知列移除</string>
+    <string name="notif_gesture_dismiss_system_sub">僅對可清除通知生效，預設關閉以防誤刪</string>
+    <string name="notif_gesture_scope_both">卡片與外部</string>
+    <string name="notif_gesture_scope_outside">僅外部區域</string>
+    <string name="notif_gesture_swipe_horiz">左右滑忽略此則</string>
+    <string name="notif_gesture_swipe_horiz_sub">在底部動作按鈕列內滑動不會誤觸</string>
+    <string name="notif_gesture_swipe_up">上滑收起</string>
+    <string name="notif_gesture_swipe_up_sub">保留於系統通知列</string>
+    <string name="notif_gesture_tap_close">點擊任意處關閉</string>
+    <string name="notif_gesture_tap_close_sub">點擊卡片空白處或外部區域收合通知</string>
+    <string name="output_mode_samsung_direct">三星原生直開</string>
+    <string name="output_mode_samsung_shizuku">三星（Shizuku）</string>
+    <string name="output_mode_system_switcher">系統切換器</string>
     <string name="overview_a11y_btn">前往開啟無障礙服務</string>
     <string name="overview_a11y_status">1. 無障礙服務：%1$s</string>
     <string name="overview_battery_btn">設為不受電池限制</string>

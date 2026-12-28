@@ -545,7 +545,7 @@ private fun AppFilterPickerDialog(
                 PackageManager.MATCH_ALL
             ).mapTo(HashSet()) { it.activityInfo.packageName }
 
-            val allInfos = pm.getInstalledApplications(PackageManager.MATCH_META_DATA)
+            val allInfos = pm.getInstalledApplications(PackageManager.GET_META_DATA)
             allInfos.mapNotNull { info ->
                 val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 val isLauncher = info.packageName in launcherPkgs

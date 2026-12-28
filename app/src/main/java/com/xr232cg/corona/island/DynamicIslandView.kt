@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -19,12 +20,14 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -36,6 +39,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
@@ -54,6 +59,7 @@ import com.xr232cg.corona.core.model.ActivityType
 import com.xr232cg.corona.core.model.IslandAction
 import com.xr232cg.corona.core.model.IslandActivity
 import com.xr232cg.corona.core.model.SystemEventToast
+import com.xr232cg.corona.services.OutputSwitcherActivity
 import com.xr232cg.corona.services.ShizukuBridge
 import java.util.Locale
 import kotlin.math.abs
@@ -121,10 +127,18 @@ class DynamicIslandView(
 
     private var isReplying = false
     private var activeReplyAction: NotificationReplyAction? = null
+    private var pendingNotificationWhileReplying: NotificationPayload? = null
+    private var replyKeyboardRunnable: Runnable? = null
     private var isSeeking = false
     private var touchDownX = 0f
     private var touchDownY = 0f
     private var swipeTriggered = false
+    private var horizontalDraggingNotif = false
+    private var touchDownInNotifActions = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val tempRect = Rect()
+    private val tempScreenLoc = IntArray(2)
+    private val ignoredNotifSignatures = LinkedHashSet<String>()
 
     private var currentMainWidthPx = dpToPx(currentConfig.widthDp)
     private var currentHeightPx = dpToPx(currentConfig.heightDp)
@@ -468,6 +482,45 @@ class DynamicIslandView(
         maxLines = 1
     }
 
+    // --- Compact System Event Pill (3-Column centered on cutout) ---
+    private val compactToastRow = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dpToPx(8f), 0, dpToPx(8f), 0)
+        visibility = GONE
+    }
+    private val compactToastIconView = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+    }
+    private val compactToastCutoutGap = View(context)
+    private val compactToastBadgeView = TextView(context).apply {
+        setTextColor(Color.WHITE)
+        textSize = 11f
+        setTypeface(typeface, Typeface.BOLD)
+        fontFeatureSettings = "tnum"
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+    }
+
+    // --- Compact Unlock Pill (3-Column centered on cutout) ---
+    private val compactUnlockRow = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dpToPx(8f), 0, dpToPx(6f), 0)
+        visibility = GONE
+    }
+    private val compactUnlockLabelView = TextView(context).apply {
+        setTextColor(Color.parseColor("#B8E6FF"))
+        textSize = 10.5f
+        setTypeface(typeface, Typeface.BOLD)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+    }
+    private val compactUnlockCutoutGap = View(context)
+    private val compactUnlockAnimView = UnlockAnimView(context)
+
     // --- Notification Views ---
     private val notifLayout = LinearLayout(context).apply {
         orientation = VERTICAL
@@ -587,8 +640,10 @@ class DynamicIslandView(
         buildMediaExpandedLayout()
         buildActivityExpandedLayout()
         buildSystemToastLayout()
+        buildCompactToastRow()
         buildNotificationLayout()
         buildUnlockAnimLayout()
+        buildCompactUnlockRow()
         buildAssistantWaveLayout()
 
         mainCapsuleContainer.addView(
@@ -620,12 +675,20 @@ class DynamicIslandView(
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         )
         mainCapsuleContainer.addView(
+            compactToastRow,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        )
+        mainCapsuleContainer.addView(
             notifLayout,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         )
         mainCapsuleContainer.addView(
             unlockAnimLayout,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        )
+        mainCapsuleContainer.addView(
+            compactUnlockRow,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         )
         mainCapsuleContainer.addView(
             assistantWaveLayout,
@@ -925,6 +988,52 @@ class DynamicIslandView(
         )
     }
 
+    private fun buildCompactToastRow() {
+        val leftWing = FrameLayout(context).apply {
+            val iconSize = dpToPx(16f)
+            addView(
+                compactToastIconView,
+                FrameLayout.LayoutParams(iconSize, iconSize, Gravity.START or Gravity.CENTER_VERTICAL)
+            )
+        }
+        val rightWing = FrameLayout(context).apply {
+            addView(
+                compactToastBadgeView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.END or Gravity.CENTER_VERTICAL
+                )
+            )
+        }
+        compactToastRow.addView(leftWing, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        compactToastRow.addView(compactToastCutoutGap, LayoutParams(collapsedCenterGapPx(), 1))
+        compactToastRow.addView(rightWing, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+    }
+
+    private fun buildCompactUnlockRow() {
+        val leftWing = FrameLayout(context).apply {
+            addView(
+                compactUnlockLabelView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.START or Gravity.CENTER_VERTICAL
+                )
+            )
+        }
+        val rightWing = FrameLayout(context).apply {
+            val animSize = dpToPx(20f)
+            addView(
+                compactUnlockAnimView,
+                FrameLayout.LayoutParams(animSize, animSize, Gravity.END or Gravity.CENTER_VERTICAL)
+            )
+        }
+        compactUnlockRow.addView(leftWing, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        compactUnlockRow.addView(compactUnlockCutoutGap, LayoutParams(collapsedCenterGapPx(), 1))
+        compactUnlockRow.addView(rightWing, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+    }
+
     private fun buildUnlockAnimLayout() {
         val animSize = dpToPx(34f)
         unlockAnimLayout.addView(unlockAnimView, LayoutParams(animSize, animSize))
@@ -990,6 +1099,14 @@ class DynamicIslandView(
             lp.width = gapW
             activityCutoutGapView.layoutParams = lp
         }
+        (compactToastCutoutGap.layoutParams as? LayoutParams)?.let { lp ->
+            lp.width = gapW
+            compactToastCutoutGap.layoutParams = lp
+        }
+        (compactUnlockCutoutGap.layoutParams as? LayoutParams)?.let { lp ->
+            lp.width = gapW
+            compactUnlockCutoutGap.layoutParams = lp
+        }
     }
 
     fun currentTotalWidthPxValue(): Int {
@@ -1023,6 +1140,7 @@ class DynamicIslandView(
         val prevProgressStyle = currentConfig.mediaProgressStyle
         val prevUnlockEnabled = currentConfig.unlockAnimEnabled
         val prevAssistantEnabled = currentConfig.assistantWaveformEnabled
+        val prevCompactEvents = currentConfig.compactSystemEventsEnabled
 
         currentConfig = config
         if (prevLang != config.appLanguage) {
@@ -1047,6 +1165,12 @@ class DynamicIslandView(
             assistantWaveState = AssistantWaveState.NONE
             assistantWaveView.setState(AssistantWaveState.NONE)
             reconcileQueueAndDisplay(forceTransition = true)
+        }
+        if (prevCompactEvents != config.compactSystemEventsEnabled &&
+            (mode == DisplayMode.SYSTEM_TOAST || mode == DisplayMode.UNLOCK_ANIM)
+        ) {
+            transitionTo(mode)
+            return
         }
 
         bgDrawable.cornerRadius = dpToPx(config.cornerRadiusDp).toFloat()
@@ -1131,14 +1255,19 @@ class DynamicIslandView(
         bounceScaleYSpring.cancel()
         mainCapsuleContainer.scaleX = 1f
         mainCapsuleContainer.scaleY = 1f
+        mainCapsuleContainer.translationX = 0f
+        mainCapsuleContainer.alpha = 1f
         borderFlashActive = false
         updateCapsuleBorderGlow()
+        cancelReplyKeyboardRetry()
+        pendingNotificationWhileReplying = null
         exitReplyMode(retransition = false)
         notificationPayload = null
         activeToast = null
         activeToastId = -1L
         unlockAnimState = UnlockAnimState.NONE
         unlockAnimView.setState(UnlockAnimState.NONE)
+        compactUnlockAnimView.setState(UnlockAnimState.NONE)
         assistantWaveState = AssistantWaveState.NONE
         assistantWaveView.setState(AssistantWaveState.NONE)
         swappedSecondaryKey = null
@@ -1175,21 +1304,28 @@ class DynamicIslandView(
     fun updateUnlockAnimState(state: UnlockAnimState) {
         if (unlockAnimState == state) return
         if (!currentConfig.unlockAnimEnabled && state != UnlockAnimState.NONE) return
-        // Do not interrupt active call or reply input
+        // Do not interrupt active call, reply input, or notification popup
         val hasActiveCall = ongoingActivities.any { it.type == ActivityType.CALL }
-        if (state != UnlockAnimState.NONE && (isReplying || hasActiveCall)) return
+        if (state != UnlockAnimState.NONE && (isReplying || hasActiveCall || mode == DisplayMode.NOTIFICATION)) return
 
         unlockAnimState = state
         unlockAnimView.setState(state)
+        compactUnlockAnimView.setState(state)
         when (state) {
             UnlockAnimState.SCANNING -> {
-                unlockAnimLabelView.text = localizedContext.getString(R.string.unlock_scanning)
+                val label = localizedContext.getString(R.string.unlock_scanning)
+                unlockAnimLabelView.text = label
                 unlockAnimLabelView.setTextColor(Color.parseColor("#B8E6FF"))
+                compactUnlockLabelView.text = label
+                compactUnlockLabelView.setTextColor(Color.parseColor("#B8E6FF"))
                 transitionTo(DisplayMode.UNLOCK_ANIM)
             }
             UnlockAnimState.UNLOCKED -> {
-                unlockAnimLabelView.text = localizedContext.getString(R.string.unlock_unlocked)
+                val label = localizedContext.getString(R.string.unlock_unlocked)
+                unlockAnimLabelView.text = label
                 unlockAnimLabelView.setTextColor(Color.parseColor("#34C759"))
+                compactUnlockLabelView.text = label
+                compactUnlockLabelView.setTextColor(Color.parseColor("#34C759"))
                 transitionTo(DisplayMode.UNLOCK_ANIM)
             }
             UnlockAnimState.NONE -> {
@@ -1257,8 +1393,20 @@ class DynamicIslandView(
     fun updateNotification(payload: NotificationPayload?) {
         if (!currentConfig.notificationModuleEnabled && payload != null) return
 
+        if (payload != null) {
+            val sig = notifSignature(payload)
+            if (sig in ignoredNotifSignatures) return
+        }
+
+        // Protect active reply input from being interrupted by incoming notifications
+        if (isReplying && payload != null && payload.key != notificationPayload?.key) {
+            pendingNotificationWhileReplying = payload
+            return
+        }
+
         mainHandler.removeCallbacks(autoDismissRunnable)
         if (payload == null) {
+            pendingNotificationWhileReplying = null
             notificationPayload = null
             exitReplyMode(retransition = false)
             reconcileQueueAndDisplay(forceTransition = true)
@@ -1274,9 +1422,22 @@ class DynamicIslandView(
         if (isNewNotification) {
             exitReplyMode(retransition = false)
         }
+        mainCapsuleContainer.translationX = 0f
+        mainCapsuleContainer.alpha = 1f
         bindNotificationViews(payload)
         transitionTo(DisplayMode.NOTIFICATION)
         mainHandler.postDelayed(autoDismissRunnable, notificationDurationMs())
+    }
+
+    private fun notifSignature(payload: NotificationPayload): String =
+        "${payload.key}|${payload.postTime}"
+
+    private fun markNotificationIgnoredLocally(payload: NotificationPayload) {
+        if (ignoredNotifSignatures.size > 64) {
+            val first = ignoredNotifSignatures.iterator().next()
+            ignoredNotifSignatures.remove(first)
+        }
+        ignoredNotifSignatures.add(notifSignature(payload))
     }
 
     private fun reconcileQueueAndDisplay(forceTransition: Boolean = false) {
@@ -1386,13 +1547,44 @@ class DynamicIslandView(
         transitionTo(fallback)
     }
 
-    private fun dismissActiveNotificationPanel() {
+    private fun dismissActiveNotificationPanel(dismissFromSystemIfAllowed: Boolean = false) {
         mainHandler.removeCallbacks(autoDismissRunnable)
         exitReplyMode(retransition = false)
-        val key = notificationPayload?.key
+        val payload = notificationPayload
+        val key = payload?.key
+        if (payload != null) {
+            markNotificationIgnoredLocally(payload)
+            if (dismissFromSystemIfAllowed && currentConfig.notifSwipeDismissFromSystem) {
+                if (payload.isClearable) {
+                    CoronaEventBus.notificationActionDelegate?.dismissSystemNotification(payload.key)
+                } else {
+                    Log.d("CoronaNotifSkip", "swipe_dismiss_non_clearable key=${payload.key} pkg=${payload.packageName}")
+                }
+            }
+        }
         notificationPayload = null
+        mainCapsuleContainer.translationX = 0f
+        mainCapsuleContainer.alpha = 1f
         CoronaEventBus.dismissNotification(key)
-        reconcileQueueAndDisplay(forceTransition = true)
+        val pending = pendingNotificationWhileReplying
+        pendingNotificationWhileReplying = null
+        if (pending != null) {
+            updateNotification(pending)
+        } else {
+            reconcileQueueAndDisplay(forceTransition = true)
+        }
+    }
+
+    private fun isPointInsideView(view: View, rawX: Float, rawY: Float): Boolean {
+        if (view.visibility != VISIBLE || view.width <= 0 || view.height <= 0) return false
+        view.getLocationOnScreen(tempScreenLoc)
+        tempRect.set(
+            tempScreenLoc[0],
+            tempScreenLoc[1],
+            tempScreenLoc[0] + view.width,
+            tempScreenLoc[1] + view.height
+        )
+        return tempRect.contains(rawX.toInt(), rawY.toInt())
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1403,8 +1595,11 @@ class DynamicIslandView(
                     return true
                 }
                 DisplayMode.NOTIFICATION -> {
-                    dismissActiveNotificationPanel()
-                    return true
+                    if (currentConfig.notifTapAnywhereToClose) {
+                        dismissActiveNotificationPanel(dismissFromSystemIfAllowed = false)
+                        return true
+                    }
+                    return false
                 }
                 DisplayMode.SYSTEM_TOAST -> {
                     val id = activeToastId
@@ -1428,6 +1623,9 @@ class DynamicIslandView(
                 touchDownX = event.rawX
                 touchDownY = event.rawY
                 swipeTriggered = false
+                horizontalDraggingNotif = false
+                touchDownInNotifActions = mode == DisplayMode.NOTIFICATION &&
+                    isPointInsideView(notifActionsScroll, event.rawX, event.rawY)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!isSeeking && !swipeTriggered) {
@@ -1441,10 +1639,29 @@ class DynamicIslandView(
                             onOpenNotificationShade()
                             return true
                         }
-                    } else if (deltaY < -dpToPx(24f) && abs(deltaY) > abs(deltaX) * 1.2f) {
+                    } else if (mode == DisplayMode.NOTIFICATION && !isReplying && !touchDownInNotifActions) {
+                        if (currentConfig.notifSwipeHorizontalDismiss &&
+                            (horizontalDraggingNotif || (abs(deltaX) > touchSlop && abs(deltaX) > abs(deltaY) * 1.3f))
+                        ) {
+                            horizontalDraggingNotif = true
+                            mainCapsuleContainer.cancelLongPress()
+                            mainCapsuleContainer.translationX = deltaX
+                            val fadeDist = dpToPx(160f).toFloat().coerceAtLeast(1f)
+                            mainCapsuleContainer.alpha = (1f - abs(deltaX) / fadeDist).coerceIn(0.25f, 1f)
+                            return true
+                        }
+                        if (currentConfig.notifSwipeUpCollapse &&
+                            deltaY < -dpToPx(24f) && abs(deltaY) > abs(deltaX) * 1.3f
+                        ) {
+                            swipeTriggered = true
+                            dismissActiveNotificationPanel(dismissFromSystemIfAllowed = false)
+                            return true
+                        }
+                    } else if (mode != DisplayMode.NOTIFICATION &&
+                        deltaY < -dpToPx(24f) && abs(deltaY) > abs(deltaX) * 1.2f
+                    ) {
                         swipeTriggered = true
                         when (mode) {
-                            DisplayMode.NOTIFICATION -> dismissActiveNotificationPanel()
                             DisplayMode.SYSTEM_TOAST -> {
                                 val id = activeToastId
                                 CoronaEventBus.clearSystemToast(id)
@@ -1457,6 +1674,38 @@ class DynamicIslandView(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (horizontalDraggingNotif) {
+                    val deltaX = event.rawX - touchDownX
+                    horizontalDraggingNotif = false
+                    val threshold = dpToPx(64f).toFloat()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && abs(deltaX) >= threshold) {
+                        val animScale = Settings.Global.getFloat(
+                            context.contentResolver,
+                            Settings.Global.ANIMATOR_DURATION_SCALE,
+                            1f
+                        )
+                        if (animScale > 0f) {
+                            val dir = if (deltaX >= 0f) 1f else -1f
+                            mainCapsuleContainer.animate()
+                                .translationX(dir * resources.displayMetrics.widthPixels * 0.6f)
+                                .alpha(0f)
+                                .setDuration(140L)
+                                .withEndAction {
+                                    dismissActiveNotificationPanel(dismissFromSystemIfAllowed = true)
+                                }
+                                .start()
+                        } else {
+                            dismissActiveNotificationPanel(dismissFromSystemIfAllowed = true)
+                        }
+                    } else {
+                        mainCapsuleContainer.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setDuration(160L)
+                            .start()
+                    }
+                    return true
+                }
                 if (swipeTriggered) {
                     swipeTriggered = false
                     return true
@@ -1508,10 +1757,15 @@ class DynamicIslandView(
                 onDismissAssistantWave()
             }
             DisplayMode.NOTIFICATION -> {
+                if (isReplying) return
                 val contentIntent = notificationPayload?.contentIntent
-                if (contentIntent != null && !isReplying) {
+                if (currentConfig.notifTapAnywhereToClose &&
+                    currentConfig.notifTapCloseScope == "CARD_AND_OUTSIDE"
+                ) {
+                    dismissActiveNotificationPanel(dismissFromSystemIfAllowed = false)
+                } else if (contentIntent != null) {
                     sendPendingIntent(contentIntent)
-                    dismissActiveNotificationPanel()
+                    dismissActiveNotificationPanel(dismissFromSystemIfAllowed = false)
                 }
             }
         }
@@ -1637,9 +1891,7 @@ class DynamicIslandView(
         currentConfig.notificationDurationSec.coerceIn(2, 15) * 1000L
 
     private fun bindSystemToastViews(toast: SystemEventToast) {
-        toastIconView.setImageResource(toast.iconRes)
-        toastIconView.setColorFilter(toast.accentColor)
-        toastTitleView.text = if (toast.titleRes != 0) {
+        val titleStr = if (toast.titleRes != 0) {
             localizedContext.getString(toast.titleRes)
         } else {
             toast.titleText
@@ -1649,12 +1901,21 @@ class DynamicIslandView(
         } else {
             toast.subtitleText
         }
+        toastIconView.setImageResource(toast.iconRes)
+        toastIconView.setColorFilter(toast.accentColor)
+        toastTitleView.text = titleStr
         if (sub.isBlank()) {
             toastSubtitleView.visibility = GONE
         } else {
             toastSubtitleView.visibility = VISIBLE
             toastSubtitleView.text = sub
         }
+
+        // Compact 3-column pill views
+        compactToastIconView.setImageResource(toast.iconRes)
+        compactToastIconView.setColorFilter(toast.accentColor)
+        compactToastBadgeView.text = if (sub.isNotBlank()) sub.take(8) else titleStr.take(6)
+        compactToastBadgeView.setTextColor(toast.accentColor)
     }
 
     private fun bindSecondaryPill(item: QueueItem?) {
@@ -1754,6 +2015,8 @@ class DynamicIslandView(
             }
         } else {
             sampledArtRef = null
+            dynamicAccentColor = Color.parseColor("#0A84FF")
+            recomputeEffectiveAccentColor()
             miniArtView.setImageResource(R.drawable.ic_corona_play)
             mediaArtView.setImageResource(R.drawable.ic_corona_play)
         }
@@ -2012,6 +2275,49 @@ class DynamicIslandView(
         }
     }
 
+    private fun cancelReplyKeyboardRetry() {
+        replyKeyboardRunnable?.let { mainHandler.removeCallbacks(it) }
+        replyKeyboardRunnable = null
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && isReplying) {
+            requestReplyKeyboard(0)
+        }
+    }
+
+    private fun requestReplyKeyboard(attempt: Int = 0) {
+        cancelReplyKeyboardRetry()
+        if (!isReplying) return
+        val runnable = Runnable {
+            if (!isReplying) return@Runnable
+            if (replyEditText.visibility != VISIBLE || replyEditText.width <= 0 || replyEditText.height <= 0) {
+                if (attempt < 6) requestReplyKeyboard(attempt + 1)
+                return@Runnable
+            }
+            replyEditText.requestFocus()
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            var shown = false
+            val winFocus = hasWindowFocus()
+            if (winFocus) {
+                ViewCompat.getWindowInsetsController(replyEditText)?.show(WindowInsetsCompat.Type.ime())
+                if (imm.isActive(replyEditText)) {
+                    shown = imm.showSoftInput(replyEditText, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+            Log.d(
+                "CoronaIme",
+                "attempt=$attempt winFocus=$winFocus viewFocus=${replyEditText.isFocused} immActive=${imm.isActive(replyEditText)} shown=$shown"
+            )
+            if (!shown && attempt < 6) {
+                requestReplyKeyboard(attempt + 1)
+            }
+        }
+        replyKeyboardRunnable = runnable
+        mainHandler.postDelayed(runnable, if (attempt == 0) 0L else 50L)
+    }
+
     private fun enterReplyMode(overrideAction: NotificationReplyAction? = null) {
         isReplying = true
         activeReplyAction = overrideAction ?: notificationPayload?.replyAction
@@ -2021,17 +2327,14 @@ class DynamicIslandView(
         notifActionsScroll.visibility = GONE
         onInputFocusChanged(true)
         transitionTo(DisplayMode.NOTIFICATION)
-        replyEditText.requestFocus()
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        replyEditText.post {
-            imm.showSoftInput(replyEditText, InputMethodManager.SHOW_IMPLICIT)
-        }
+        requestReplyKeyboard(0)
     }
 
     private fun exitReplyMode(retransition: Boolean = true) {
         if (!isReplying) return
         isReplying = false
         activeReplyAction = null
+        cancelReplyKeyboardRetry()
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(replyEditText.windowToken, 0)
         replyEditText.setText("")
@@ -2046,19 +2349,86 @@ class DynamicIslandView(
         }
     }
 
+    private fun sendSamsungMediaOutputBroadcast(pkg: String): Boolean {
+        return try {
+            val intent = Intent("com.android.systemui.action.OPEN_MEDIA_OUTPUT").apply {
+                setPackage("com.android.systemui")
+                putExtra("extra_isOccluded", false)
+                putExtra("extra_from", 60)
+                if (pkg.isNotBlank()) {
+                    putExtra("extra_cp_package", pkg)
+                }
+            }
+            context.sendBroadcast(intent)
+            Log.d("OutputSwitcher", "direct OPEN_MEDIA_OUTPUT sent=true pkg=$pkg")
+            true
+        } catch (t: Throwable) {
+            Log.w("OutputSwitcher", "direct OPEN_MEDIA_OUTPUT sent=false pkg=$pkg", t)
+            false
+        }
+    }
+
+    private fun launchOutputSwitcherActivity() {
+        val intent = Intent(context, OutputSwitcherActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        }
+        val optionsBundle = if (Build.VERSION.SDK_INT >= 36) {
+            ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                ).toBundle()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                ).toBundle()
+        } else {
+            null
+        }
+        val started = runCatching {
+            context.startActivity(intent, optionsBundle)
+            true
+        }.onFailure {
+            Log.w("OutputSwitcher", "launchOutputSwitcherActivity failed", it)
+        }.getOrDefault(false)
+        if (!started) {
+            openVolumePanelOrSlider()
+        }
+    }
+
     private fun openSystemAudioOutputPanel() {
         collapseExpandedPanel()
         val pkg = mediaState.packageName
-        if (ShizukuBridge.isShizukuPermissionGranted()) {
-            Thread {
-                val ok = ShizukuBridge.launchMediaOutputViaShizuku(pkg)
-                if (!ok) {
-                    mainHandler.post { openVolumePanelOrSlider() }
+        when (currentConfig.mediaOutputMode) {
+            "SYSTEM_SWITCHER" -> {
+                launchOutputSwitcherActivity()
+            }
+            "SAMSUNG_SHIZUKU" -> {
+                if (ShizukuBridge.isShizukuPermissionGranted()) {
+                    Thread {
+                        val ok = ShizukuBridge.launchMediaOutputViaShizuku(pkg)
+                        Log.d("OutputSwitcher", "shizuku OPEN_MEDIA_OUTPUT ok=$ok pkg=$pkg")
+                        if (!ok) {
+                            mainHandler.post {
+                                if (!sendSamsungMediaOutputBroadcast(pkg)) {
+                                    openVolumePanelOrSlider()
+                                }
+                            }
+                        }
+                    }.start()
+                } else {
+                    if (!sendSamsungMediaOutputBroadcast(pkg)) {
+                        openVolumePanelOrSlider()
+                    }
                 }
-            }.start()
-            return
+            }
+            else -> {
+                if (!sendSamsungMediaOutputBroadcast(pkg)) {
+                    openVolumePanelOrSlider()
+                }
+            }
         }
-        openVolumePanelOrSlider()
     }
 
     private fun openVolumePanelOrSlider() {
@@ -2098,8 +2468,10 @@ class DynamicIslandView(
         mediaExpandedLayout.visibility = GONE
         activityExpandedLayout.visibility = GONE
         systemToastLayout.visibility = GONE
+        compactToastRow.visibility = GONE
         notifLayout.visibility = GONE
         unlockAnimLayout.visibility = GONE
+        compactUnlockRow.visibility = GONE
         assistantWaveLayout.visibility = GONE
         collapseTapZone.visibility = GONE
         mediaBgImageView.visibility = GONE
@@ -2129,15 +2501,23 @@ class DynamicIslandView(
                 collapseTapZone.visibility = VISIBLE
             }
             DisplayMode.SYSTEM_TOAST -> {
-                systemToastLayout.visibility = VISIBLE
-                collapseTapZone.visibility = VISIBLE
+                if (currentConfig.compactSystemEventsEnabled) {
+                    compactToastRow.visibility = VISIBLE
+                } else {
+                    systemToastLayout.visibility = VISIBLE
+                    collapseTapZone.visibility = VISIBLE
+                }
             }
             DisplayMode.NOTIFICATION -> {
                 notifLayout.visibility = VISIBLE
                 collapseTapZone.visibility = VISIBLE
             }
             DisplayMode.UNLOCK_ANIM -> {
-                unlockAnimLayout.visibility = VISIBLE
+                if (currentConfig.compactSystemEventsEnabled) {
+                    compactUnlockRow.visibility = VISIBLE
+                } else {
+                    unlockAnimLayout.visibility = VISIBLE
+                }
             }
             DisplayMode.ASSISTANT_WAVE -> {
                 assistantWaveLayout.visibility = VISIBLE
@@ -2146,9 +2526,9 @@ class DynamicIslandView(
 
         val coveringCutout = nextMode == DisplayMode.MEDIA_EXPANDED ||
             nextMode == DisplayMode.ACTIVITY_EXPANDED ||
-            nextMode == DisplayMode.SYSTEM_TOAST ||
+            (nextMode == DisplayMode.SYSTEM_TOAST && !currentConfig.compactSystemEventsEnabled) ||
             nextMode == DisplayMode.NOTIFICATION ||
-            nextMode == DisplayMode.UNLOCK_ANIM ||
+            (nextMode == DisplayMode.UNLOCK_ANIM && !currentConfig.compactSystemEventsEnabled) ||
             nextMode == DisplayMode.ASSISTANT_WAVE
         onOverlayCoveringCutoutChanged(coveringCutout)
 
@@ -2173,8 +2553,12 @@ class DynamicIslandView(
             DisplayMode.MEDIA_COLLAPSED, DisplayMode.ACTIVITY_COLLAPSED ->
                 computeCollapsedWidthPx() to dpToPx(currentConfig.heightDp)
             DisplayMode.SYSTEM_TOAST -> {
-                val w = expandedWidthPx()
-                w to measureContentHeightPx(systemToastLayout, w, minHeightDp = 64f, maxHeightDp = 120f)
+                if (currentConfig.compactSystemEventsEnabled) {
+                    computeCompactEventWidthPx() to dpToPx(currentConfig.heightDp)
+                } else {
+                    val w = expandedWidthPx()
+                    w to measureContentHeightPx(systemToastLayout, w, minHeightDp = 64f, maxHeightDp = 120f)
+                }
             }
             DisplayMode.MEDIA_EXPANDED -> {
                 val w = expandedWidthPx()
@@ -2195,8 +2579,12 @@ class DynamicIslandView(
                 )
             }
             DisplayMode.UNLOCK_ANIM -> {
-                val w = minOf(dpToPx(196f), expandedWidthPx())
-                w to measureContentHeightPx(unlockAnimLayout, w, minHeightDp = 64f, maxHeightDp = 96f)
+                if (currentConfig.compactSystemEventsEnabled) {
+                    computeCompactEventWidthPx() to dpToPx(currentConfig.heightDp)
+                } else {
+                    val w = minOf(dpToPx(196f), expandedWidthPx())
+                    w to measureContentHeightPx(unlockAnimLayout, w, minHeightDp = 64f, maxHeightDp = 96f)
+                }
             }
             DisplayMode.ASSISTANT_WAVE -> {
                 val w = minOf(dpToPx(248f), expandedWidthPx())
@@ -2220,6 +2608,15 @@ class DynamicIslandView(
         val hSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         targetView.measure(wSpec, hSpec)
         return targetView.measuredHeight.coerceIn(dpToPx(minHeightDp), dpToPx(maxHeightDp))
+    }
+
+    private fun computeCompactEventWidthPx(): Int {
+        val dm = resources.displayMetrics
+        val gapDp = collapsedCenterGapPx() / dm.density
+        val wingDp = 64f
+        val targetDp = maxOf(currentConfig.widthDp + 68f, gapDp + wingDp * 2f)
+        val maxDp = (dm.widthPixels / dm.density) * 0.68f
+        return dpToPx(targetDp.coerceAtMost(maxDp))
     }
 
     private fun computeCollapsedWidthPx(): Int {

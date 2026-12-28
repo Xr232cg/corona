@@ -215,6 +215,12 @@ fun AppearanceTab(
                     checked = config.assistantWaveformEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(assistantWaveformEnabled = it)) }
                 )
+                ToggleRow(
+                    title = context.getString(R.string.appearance_compact_events),
+                    subtitle = context.getString(R.string.appearance_compact_events_sub),
+                    checked = config.compactSystemEventsEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(compactSystemEventsEnabled = it)) }
+                )
             }
         }
 

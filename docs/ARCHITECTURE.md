@@ -19,7 +19,8 @@ app/src/main/java/com/xr232cg/corona/
 │   ├── UnifiedAccessibilityService.kt  # 唯一無障礙服務，統一管理 3 個懸浮圖層與觸控調度
 │   ├── UnifiedNotificationListener.kt  # 唯一通知監聽服務，同時供給動態島與輪盤「正在播放」
 │   ├── UnifiedMediaMonitor.kt          # MediaSessionManager 封裝（多 App 切換、SeekBar）
-│   ├── SystemEventReceiver.kt          # 充電/快充、藍牙、勿擾/靜音/飛航/熱點、隱私燈
+│   ├── SystemEventReceiver.kt          # 充電/快充、藍牙、勿擾/靜音/飛航/熱點、隱私燈、解鎖成功事件
+│   ├── OutputSwitcherActivity.kt       # 透明無轉場 Activity，供系統 MediaRouter2 輸出切換器使用
 │   ├── PiePauseTileService.kt          # Quick Settings 一鍵暫停/恢復輪盤圖塊
 │   └── ShizukuBridge.kt                # 選配 Shizuku / ADB（WRITE_SECURE_SETTINGS）橋接
 ├── island/                             # 動態島專屬模組（Agent A 範圍）

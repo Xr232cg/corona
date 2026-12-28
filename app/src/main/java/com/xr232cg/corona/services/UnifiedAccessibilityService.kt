@@ -71,6 +71,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private var isAssistantPlaybackActive = false
     private var isAssistantWindowActive = false
     private var isBiometricWindowVisible = false
+    private var wasKeyguardLockedAtBioStart = false
     private var lastBiometricChangeMs = 0L
 
     private val unlockClearRunnable = Runnable {
@@ -168,13 +169,25 @@ class UnifiedAccessibilityService : AccessibilityService() {
             onInputFocusChanged = { focusable ->
                 val curView = islandView ?: return@DynamicIslandView
                 if (focusable) {
-                    params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                    params.flags = params.flags and
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() and
+                        WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM.inv() and
+                        WindowManager.LayoutParams.FLAG_LOCAL_FOCUS_MODE.inv()
+                    params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    params.softInputMode =
+                        WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
                 } else {
                     params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
                 }
                 if (curView.isAttachedToWindow) {
                     windowManager.updateViewLayout(curView, params)
                 }
+                android.util.Log.d(
+                    "CoronaIme",
+                    "onInputFocusChanged($focusable) flags=0x${Integer.toHexString(params.flags)} softInput=0x${Integer.toHexString(params.softInputMode)}"
+                )
             },
             onOpenNotificationShade = {
                 performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
@@ -447,6 +460,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             configStore.configFlow.collectLatest { cfg ->
                 currentConfig = cfg
+                CoronaEventBus.latestConfig = cfg
                 val params = islandParams ?: return@collectLatest
                 val view = islandView ?: return@collectLatest
 
@@ -621,6 +635,10 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 now - lastBiometricChangeMs > 250L
             ) {
                 lastBiometricChangeMs = now
+                if (!isBiometricWindowVisible) {
+                    val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+                    wasKeyguardLockedAtBioStart = km?.isKeyguardLocked == true
+                }
                 isBiometricWindowVisible = true
                 mainHandler.removeCallbacks(biometricTimeoutRunnable)
                 mainHandler.removeCallbacks(unlockClearRunnable)
@@ -634,10 +652,14 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 lastBiometricChangeMs = now
                 mainHandler.removeCallbacks(biometricTimeoutRunnable)
                 val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-                if (km != null && !km.isKeyguardLocked) {
+                if (wasKeyguardLockedAtBioStart && km != null && !km.isKeyguardLocked) {
+                    wasKeyguardLockedAtBioStart = false
                     triggerUnlockedAnim()
-                } else if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.SCANNING) {
-                    CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
+                } else {
+                    wasKeyguardLockedAtBioStart = false
+                    if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.SCANNING) {
+                        CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
+                    }
                 }
             }
         }

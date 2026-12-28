@@ -17,6 +17,7 @@ class MiniMediaStatusView(context: Context) : View(context) {
     private var isPlayingState = false
     private var isBufferingState = false
     private var animPhase = 0f
+    private var cachedAnimScale = 1f
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -47,15 +48,19 @@ class MiniMediaStatusView(context: Context) : View(context) {
         }
     }
 
-    private fun syncAnimationState() {
-        val animScale = Settings.Global.getFloat(
+    private fun refreshAnimScale() {
+        cachedAnimScale = Settings.Global.getFloat(
             context.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,
             1f
         )
+    }
+
+    private fun syncAnimationState() {
+        refreshAnimScale()
         val shouldAnimate = isAttachedToWindow &&
             visibility == VISIBLE &&
-            animScale > 0f &&
+            cachedAnimScale > 0f &&
             (isPlayingState || isBufferingState)
 
         if (shouldAnimate) {
@@ -95,12 +100,6 @@ class MiniMediaStatusView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val animScale = Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        )
-
         when {
             isPlayingState -> {
                 barPaint.alpha = 255
@@ -112,7 +111,7 @@ class MiniMediaStatusView(context: Context) : View(context) {
                 val radius = barW / 2f
 
                 for (i in 0 until barCount) {
-                    val frac = if (animScale > 0f) {
+                    val frac = if (cachedAnimScale > 0f) {
                         0.5f + 0.5f * sin((animPhase + phaseOffsets[i]).toDouble()).toFloat()
                     } else {
                         staticBarFractions[i]
@@ -129,7 +128,7 @@ class MiniMediaStatusView(context: Context) : View(context) {
                 val gap = (w - dotR * 2f * dotCount) / (dotCount + 1)
                 val cy = h / 2f
                 for (i in 0 until dotCount) {
-                    val alphaFrac = if (animScale > 0f) {
+                    val alphaFrac = if (cachedAnimScale > 0f) {
                         0.35f + 0.65f * (0.5f + 0.5f * sin((animPhase + i * 1.4f).toDouble()).toFloat())
                     } else {
                         0.75f

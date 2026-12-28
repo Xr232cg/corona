@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.xr232cg.corona.core.i18n.CoronaLocale
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +48,18 @@ data class IslandConfig(
     val mediaProgressStyle: String = "WAVE",
     val idleTapBounceEnabled: Boolean = true,
     val unlockAnimEnabled: Boolean = true,
-    val assistantWaveformEnabled: Boolean = true
+    val assistantWaveformEnabled: Boolean = true,
+    val mediaOutputMode: String = "SAMSUNG_DIRECT",
+    val notifFilterMode: String = "ALL",
+    val notifFilterPackages: Set<String> = emptySet(),
+    val notifFilterIncludeSystem: Boolean = false,
+    val notifFilterProtectCritical: Boolean = true,
+    val notifTapAnywhereToClose: Boolean = true,
+    val notifTapCloseScope: String = "CARD_AND_OUTSIDE",
+    val notifSwipeUpCollapse: Boolean = true,
+    val notifSwipeHorizontalDismiss: Boolean = true,
+    val notifSwipeDismissFromSystem: Boolean = false,
+    val compactSystemEventsEnabled: Boolean = true
 )
 
 class IslandConfigStore(private val context: Context) {
@@ -84,6 +96,17 @@ class IslandConfigStore(private val context: Context) {
         val IDLE_TAP_BOUNCE_ENABLED = booleanPreferencesKey("idle_tap_bounce_enabled")
         val UNLOCK_ANIM_ENABLED = booleanPreferencesKey("unlock_anim_enabled")
         val ASSISTANT_WAVEFORM_ENABLED = booleanPreferencesKey("assistant_waveform_enabled")
+        val MEDIA_OUTPUT_MODE = stringPreferencesKey("media_output_mode")
+        val NOTIF_FILTER_MODE = stringPreferencesKey("notif_filter_mode")
+        val NOTIF_FILTER_PACKAGES = stringSetPreferencesKey("notif_filter_packages")
+        val NOTIF_FILTER_INCLUDE_SYSTEM = booleanPreferencesKey("notif_filter_include_system")
+        val NOTIF_FILTER_PROTECT_CRITICAL = booleanPreferencesKey("notif_filter_protect_critical")
+        val NOTIF_TAP_ANYWHERE_TO_CLOSE = booleanPreferencesKey("notif_tap_anywhere_to_close")
+        val NOTIF_TAP_CLOSE_SCOPE = stringPreferencesKey("notif_tap_close_scope")
+        val NOTIF_SWIPE_UP_COLLAPSE = booleanPreferencesKey("notif_swipe_up_collapse")
+        val NOTIF_SWIPE_HORIZONTAL_DISMISS = booleanPreferencesKey("notif_swipe_horizontal_dismiss")
+        val NOTIF_SWIPE_DISMISS_FROM_SYSTEM = booleanPreferencesKey("notif_swipe_dismiss_from_system")
+        val COMPACT_SYSTEM_EVENTS_ENABLED = booleanPreferencesKey("compact_system_events_enabled")
     }
 
     val configFlow: Flow<IslandConfig> = context.dataStore.data.map { prefs ->
@@ -130,7 +153,24 @@ class IslandConfigStore(private val context: Context) {
             } ?: "WAVE",
             idleTapBounceEnabled = prefs[Keys.IDLE_TAP_BOUNCE_ENABLED] ?: true,
             unlockAnimEnabled = prefs[Keys.UNLOCK_ANIM_ENABLED] ?: true,
-            assistantWaveformEnabled = prefs[Keys.ASSISTANT_WAVEFORM_ENABLED] ?: true
+            assistantWaveformEnabled = prefs[Keys.ASSISTANT_WAVEFORM_ENABLED] ?: true,
+            mediaOutputMode = prefs[Keys.MEDIA_OUTPUT_MODE]?.takeIf {
+                it == "SAMSUNG_DIRECT" || it == "SYSTEM_SWITCHER" || it == "SAMSUNG_SHIZUKU"
+            } ?: "SAMSUNG_DIRECT",
+            notifFilterMode = prefs[Keys.NOTIF_FILTER_MODE]?.takeIf {
+                it == "ALL" || it == "BLACKLIST" || it == "WHITELIST"
+            } ?: "ALL",
+            notifFilterPackages = prefs[Keys.NOTIF_FILTER_PACKAGES] ?: emptySet(),
+            notifFilterIncludeSystem = prefs[Keys.NOTIF_FILTER_INCLUDE_SYSTEM] ?: false,
+            notifFilterProtectCritical = prefs[Keys.NOTIF_FILTER_PROTECT_CRITICAL] ?: true,
+            notifTapAnywhereToClose = prefs[Keys.NOTIF_TAP_ANYWHERE_TO_CLOSE] ?: true,
+            notifTapCloseScope = prefs[Keys.NOTIF_TAP_CLOSE_SCOPE]?.takeIf {
+                it == "CARD_AND_OUTSIDE" || it == "OUTSIDE_ONLY"
+            } ?: "CARD_AND_OUTSIDE",
+            notifSwipeUpCollapse = prefs[Keys.NOTIF_SWIPE_UP_COLLAPSE] ?: true,
+            notifSwipeHorizontalDismiss = prefs[Keys.NOTIF_SWIPE_HORIZONTAL_DISMISS] ?: true,
+            notifSwipeDismissFromSystem = prefs[Keys.NOTIF_SWIPE_DISMISS_FROM_SYSTEM] ?: false,
+            compactSystemEventsEnabled = prefs[Keys.COMPACT_SYSTEM_EVENTS_ENABLED] ?: true
         )
     }
 
@@ -168,6 +208,23 @@ class IslandConfigStore(private val context: Context) {
             prefs[Keys.IDLE_TAP_BOUNCE_ENABLED] = config.idleTapBounceEnabled
             prefs[Keys.UNLOCK_ANIM_ENABLED] = config.unlockAnimEnabled
             prefs[Keys.ASSISTANT_WAVEFORM_ENABLED] = config.assistantWaveformEnabled
+            prefs[Keys.MEDIA_OUTPUT_MODE] = when (config.mediaOutputMode) {
+                "SYSTEM_SWITCHER", "SAMSUNG_SHIZUKU" -> config.mediaOutputMode
+                else -> "SAMSUNG_DIRECT"
+            }
+            prefs[Keys.NOTIF_FILTER_MODE] = when (config.notifFilterMode) {
+                "BLACKLIST", "WHITELIST" -> config.notifFilterMode
+                else -> "ALL"
+            }
+            prefs[Keys.NOTIF_FILTER_PACKAGES] = config.notifFilterPackages
+            prefs[Keys.NOTIF_FILTER_INCLUDE_SYSTEM] = config.notifFilterIncludeSystem
+            prefs[Keys.NOTIF_FILTER_PROTECT_CRITICAL] = config.notifFilterProtectCritical
+            prefs[Keys.NOTIF_TAP_ANYWHERE_TO_CLOSE] = config.notifTapAnywhereToClose
+            prefs[Keys.NOTIF_TAP_CLOSE_SCOPE] = if (config.notifTapCloseScope == "OUTSIDE_ONLY") "OUTSIDE_ONLY" else "CARD_AND_OUTSIDE"
+            prefs[Keys.NOTIF_SWIPE_UP_COLLAPSE] = config.notifSwipeUpCollapse
+            prefs[Keys.NOTIF_SWIPE_HORIZONTAL_DISMISS] = config.notifSwipeHorizontalDismiss
+            prefs[Keys.NOTIF_SWIPE_DISMISS_FROM_SYSTEM] = config.notifSwipeDismissFromSystem
+            prefs[Keys.COMPACT_SYSTEM_EVENTS_ENABLED] = config.compactSystemEventsEnabled
         }
     }
 }

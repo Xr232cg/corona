@@ -165,4 +165,37 @@
     <string name="appearance_unlock_anim_sub">生物辨識與解鎖時顯示掃描框與翠綠打勾動畫</string>
     <string name="appearance_assistant_wave">語音助理波形</string>
     <string name="appearance_assistant_wave_sub">叫出語音助理後顯示聆聽／回覆動態波形</string>
+    <string name="appearance_compact_events">精簡系統事件膠囊</string>
+    <string name="appearance_compact_events_sub">解鎖、充電、靜音等簡易提示改以等高三欄膠囊呈現</string>
+
+    <string name="features_output_mode_title">媒體輸出面板模式</string>
+    <string name="output_mode_samsung_direct">三星原生直開</string>
+    <string name="output_mode_system_switcher">系統切換器</string>
+    <string name="output_mode_samsung_shizuku">三星（Shizuku）</string>
+
+    <string name="features_notif_filter_title">應用程式通知過濾</string>
+    <string name="notif_filter_all">全部</string>
+    <string name="notif_filter_blacklist">黑名單</string>
+    <string name="notif_filter_whitelist">白名單</string>
+    <string name="notif_filter_protect_critical">保護通話／計時器／錄音</string>
+    <string name="notif_filter_protect_critical_sub">不受黑白名單影響，持續顯示關鍵活動</string>
+    <string name="notif_filter_edit_btn">編輯名單（已選 %1$d 個）</string>
+    <string name="notif_filter_dialog_title">選擇應用程式</string>
+    <string name="notif_filter_search_hint">搜尋名稱或套件名…</string>
+    <string name="notif_filter_include_system">顯示系統應用程式</string>
+    <string name="notif_filter_save">儲存</string>
+    <string name="notif_filter_cancel">取消</string>
+    <string name="notif_filter_loading">載入應用程式中…</string>
+
+    <string name="features_notif_gestures_title">通知互動手勢</string>
+    <string name="notif_gesture_tap_close">點擊任意處關閉</string>
+    <string name="notif_gesture_tap_close_sub">點擊卡片空白處或外部區域收合通知</string>
+    <string name="notif_gesture_scope_both">卡片與外部</string>
+    <string name="notif_gesture_scope_outside">僅外部區域</string>
+    <string name="notif_gesture_swipe_up">上滑收起</string>
+    <string name="notif_gesture_swipe_up_sub">保留於系統通知列</string>
+    <string name="notif_gesture_swipe_horiz">左右滑忽略此則</string>
+    <string name="notif_gesture_swipe_horiz_sub">在底部動作按鈕列內滑動不會誤觸</string>
+    <string name="notif_gesture_dismiss_system">同時自系統通知列移除</string>
+    <string name="notif_gesture_dismiss_system_sub">僅對可清除通知生效，預設關閉以防誤刪</string>
 </resources>

@@ -4,9 +4,9 @@ PAD: ------------------------------------------------------------------------- -
 # STATUS.md — 專案進度與交接紀錄
 
 - **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
-- **目前版本**：`0.3.5-phase3e`（`versionCode = 4`）
-- **目前階段**：Phase 3E / Batch B（外觀品質重構、通知排版修正、波形進度條、自訂強調色與特效、微互動、解鎖動畫、錄音狀態與語音助理波形已完成，已通過 `assembleDebug`）
-- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3E）
+- **目前版本**：`0.3.6-phase3f`（`versionCode = 5`）
+- **目前階段**：Phase 3F（三模式媒體輸出面板、App 通知黑白名單與系統通知修復、回覆鍵盤重試機制、計時器時基修正與 Quick Share 進度、通知互動手勢、精簡系統事件膠囊、0.3.5-phase3e 瑕疵修復已完成；待釋放記憶體後執行 `assembleDebug` 驗證）
+- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3F）
 
 ## 已完成項目
 - [x] Phase 1–3B.1 核心功能（動態島、媒體控制、通知與 `RemoteInput`、進行中活動解析、Priority Queue、Split Island、硬體回饋、`SpringAnimation`、智慧避讓、前相機孔安全區、模糊封面、中英雙語即時切換、Energy Ring、Edge Lighting）。
@@ -47,9 +47,29 @@ PAD: ------------------------------------------------------------------------- -
     - `ui/AppearanceTab.kt`、`ui/FeaturesTab.kt`、`res/values/strings.xml`、`res/values-zh-rTW/strings.xml`：新增雙語設定介面（色彩來源與 8 色票、外框微光、進度條樣式、微互動與特效開關、長按 `VOICE_ASSISTANT` 選項）。
     - `docs/ARCHITECTURE.md`：補列 `MediaWaveSeekBar.kt`、`IslandEffectViews.kt`。
 
+- [x] **Phase 3F（`0.3.6-phase3f`，`versionCode = 5`）**：
+  - **新增檔案**：
+    - `services/OutputSwitcherActivity.kt`：透明無轉場 Activity（API 34+ 使用 `overrideActivityTransition` 避開 deprecated），呼叫 `MediaRouter2.showSystemOutputSwitcher()`，失敗依序退回 `ACTION_VOLUME` → 浮動音量條。
+  - **修改檔案**：
+    - `app/build.gradle.kts`：更新 `versionCode = 5`、`versionName = "0.3.6-phase3f"`。
+    - `AndroidManifest.xml`：註冊 `OutputSwitcherActivity` 並新增 `QUERY_ALL_PACKAGES`（僅供側載自用列出無啟動圖示之系統套件如 `android`，**若上架 Google Play 須改用 `<queries>`**）。
+    - `core/data/IslandConfigStore.kt`：新增 `mediaOutputMode`、`notifFilterMode`、`notifFilterPackages`、`notifFilterIncludeSystem`、`notifFilterProtectCritical`、`notifTapAnywhereToClose`、`notifTapCloseScope`、`notifSwipeUpCollapse`、`notifSwipeHorizontalDismiss`、`notifSwipeDismissFromSystem`、`compactSystemEventsEnabled`。
+    - `core/bus/CoronaEventBus.kt`：`NotificationPayload` 新增 `isClearable`，並新增 `@Volatile var latestConfig: IslandConfig` 供 `UnifiedNotificationListener` 同步讀取過濾設定。
+    - `island/MiniMediaStatusView.kt`：移除 `onDraw()` 內每幀 `Settings.Global.getFloat(...)` IPC 查詢，改用 `cachedAnimScale`。
+    - `island/ActivityParser.kt`：新增 `parseWithActions()` 避免重複呼叫 `extractActions()`；收緊 `notification.when` 回退（排除 `< 5000ms` 建立時間戳與未帶 `EXTRA_SHOW_CHRONOMETER` 之系統時間）；`RemoteViews` 掃描明確跳過 `TextClock`、忽略佔位 `"00:00"` `Chronometer`；加入 `com.samsung.android.app.sharelive` 與 Quick Share 關鍵字及下載百分比正則回退；強化 `CoronaTimer` Log（`EXTRAS_CHRONO` / `RV_CHRONO` / `RV_TEXT` / `WHEN_FALLBACK` / `REJECTED`）。
+    - `services/UnifiedNotificationListener.kt`：套用黑白名單與 `CALL`/`TIMER`/`RECORDING` 保護、放行具實質內容或按鈕之 `android`/USB 通知、新增 `CoronaNotifSkip` 診斷 Log、帶入 `sbn.isClearable`。
+    - `services/UnifiedAccessibilityService.kt`：修正回覆輸入視窗旗標（清除 `FLAG_NOT_FOCUSABLE` / `FLAG_ALT_FOCUSABLE_IM` / `FLAG_LOCAL_FOCUS_MODE`、保留 `FLAG_NOT_TOUCH_MODAL`、設定 `SOFT_INPUT_STATE_ALWAYS_VISIBLE | SOFT_INPUT_ADJUST_PAN`）；新增 `wasKeyguardLockedAtBioStart` 防止 App 內生物辨識取消誤觸解鎖綠勾；同步更新 `CoronaEventBus.latestConfig`。
+    - `island/DynamicIslandView.kt`：
+      - `openSystemAudioOutputPanel()` 支援 `SAMSUNG_DIRECT` / `SYSTEM_SWITCHER` / `SAMSUNG_SHIZUKU` 三模式。
+      - 回覆模式改用 `requestReplyKeyboard()`（最多 6 次 `50ms` 重試）+ `onWindowFocusChanged()` + `WindowInsetsControllerCompat` / `SHOW_IMPLICIT` + `CoronaIme` Log；回覆期間暫存新通知不中斷輸入。
+      - 通知展開互動手勢獨立開關（`notifTapAnywhereToClose`、`notifTapCloseScope`、`notifSwipeUpCollapse`、`notifSwipeHorizontalDismiss` + 水平按鈕列觸控仲裁、`notifSwipeDismissFromSystem` + `isClearable` 檢查）。
+      - 新增精簡三欄式 `compactToastRow` 與 `compactUnlockRow`（`compactSystemEventsEnabled`）。
+      - `updateUnlockAnimState()` 排除 `DisplayMode.NOTIFICATION`；`bindMediaViews()` 無封面時重設 `dynamicAccentColor = #0A84FF`。
+    - `ui/FeaturesTab.kt`、`ui/AppearanceTab.kt`、`res/values/strings.xml`、`res/values-zh-rTW/strings.xml`：新增媒體輸出模式、App 通知過濾（含搜尋／系統 App 勾選 Dialog）、通知互動手勢與精簡系統事件膠囊設定。
+    - `docs/ARCHITECTURE.md`：補列 `OutputSwitcherActivity.kt`。
+
 ## 驗證方式
-- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx768m" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR）編譯通過，`BUILD SUCCESSFUL in 3m 5s`。
-- Kotlin 編譯無錯誤；僅既有 `IslandActivity.kt` 之 `@StringRes` annotation target 提示警告及 AGP deprecation 警告。
+- 嘗試執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx768m" "-Pkotlin.compiler.execution.strategy=in-process"`（及 `-Xmx512m -XX:+UseSerialGC`），但本機 Windows 系統虛擬記憶體／分頁檔目前空間不足（`DOS error 1455` / `Could not reserve enough space for object heap`），Gradle Daemon 無法啟動。程式碼已全部寫入完成，請於釋放系統記憶體後重新執行上述指令確認 `BUILD SUCCESSFUL`。
 
 ## 下一步（實機驗證與進入 Phase 4）
 1. 在 Galaxy A56 5G 實機驗證 Phase 3E：

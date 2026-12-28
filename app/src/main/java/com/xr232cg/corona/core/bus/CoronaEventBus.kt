@@ -3,6 +3,7 @@ package com.xr232cg.corona.core.bus
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
+import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.model.IslandAction
 import com.xr232cg.corona.core.model.IslandActivity
 import com.xr232cg.corona.core.model.SystemEventToast
@@ -40,6 +41,7 @@ data class NotificationPayload(
     val appIcon: Bitmap? = null,
     val bigPicture: Bitmap? = null,
     val isScreenshot: Boolean = false,
+    val isClearable: Boolean = true,
     val replyAction: NotificationReplyAction? = null,
     val markReadIntent: PendingIntent? = null,
     val contentIntent: PendingIntent? = null,
@@ -117,6 +119,9 @@ object CoronaEventBus {
 
     @Volatile
     var notificationActionDelegate: NotificationActionDelegate? = null
+
+    @Volatile
+    var latestConfig: IslandConfig = IslandConfig()
 
     fun updateMediaState(state: MediaState) {
         _mediaState.value = state

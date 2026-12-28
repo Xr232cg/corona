@@ -17,12 +17,14 @@ import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.bus.NotificationActionDelegate
 import com.xr232cg.corona.core.bus.NotificationPayload
 import com.xr232cg.corona.core.bus.NotificationReplyAction
+import com.xr232cg.corona.core.model.ActivityType
 import com.xr232cg.corona.island.ActivityParser
 
 class UnifiedNotificationListener : NotificationListenerService(), NotificationActionDelegate {
 
     companion object {
         private const val TAG_NOTIF = "CoronaNotif"
+        private const val TAG_SKIP = "CoronaNotifSkip"
     }
 
     private data class AlertFingerprint(
@@ -73,43 +75,124 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
 
         val notification = sbn.notification ?: return
         val flags = notification.flags
-        if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-
         val extras = notification.extras ?: return
+        val ch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId.orEmpty() else ""
+        val cat = notification.category.orEmpty()
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val displayText = text.ifEmpty { subText }
+        val hasTitle = title.isNotEmpty()
+        val hasText = displayText.isNotEmpty()
+        val hasCI = notification.contentIntent != null
 
-        val isScreenshot = ActivityParser.isScreenshotCandidate(sbn, title, text)
+        fun logSkip(reason: String, actionsCount: Int = 0) {
+            Log.d(
+                TAG_SKIP,
+                "pkg=${sbn.packageName} key=${sbn.key} flags=$flags cat=$cat ch=$ch " +
+                    "hasTitle=$hasTitle hasText=$hasText hasCI=$hasCI actions=$actionsCount reason=$reason"
+            )
+        }
+
+        if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) {
+            logSkip("group_summary")
+            return
+        }
+
+        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+            logSkip("media_session_handled_by_monitor")
+            return
+        }
+
+        val cfg = CoronaEventBus.latestConfig
+        val isScreenshot = ActivityParser.isScreenshotCandidate(sbn, title, displayText)
+
+        fun isFilteredOutByUser(isCriticalActivity: Boolean): Boolean {
+            if (isCriticalActivity && cfg.notifFilterProtectCritical) return false
+            val pkg = sbn.packageName
+            return when (cfg.notifFilterMode) {
+                "BLACKLIST" -> pkg in cfg.notifFilterPackages
+                "WHITELIST" -> pkg !in cfg.notifFilterPackages
+                else -> false
+            }
+        }
+
+        val parsedResult = if (!isScreenshot) {
+            ActivityParser.parseWithActions(this, sbn)
+        } else {
+            ActivityParser.ParseWithActionsResult(null, ActivityParser.extractActions(this, notification, sbn.packageName))
+        }
+        val parsedActivity = parsedResult.activity
+        val actions = parsedResult.actions
 
         if (!isScreenshot) {
-            val parsedActivity = ActivityParser.parse(this, sbn)
             if (parsedActivity != null) {
+                val isCritical = parsedActivity.type == ActivityType.CALL ||
+                    parsedActivity.type == ActivityType.TIMER ||
+                    parsedActivity.type == ActivityType.RECORDING
+                if (isFilteredOutByUser(isCritical)) {
+                    logSkip("filtered_${cfg.notifFilterMode.lowercase()}", actions.size)
+                    CoronaEventBus.removeActivity(sbn.key)
+                    return
+                }
                 CoronaEventBus.upsertActivity(parsedActivity)
                 return
             } else {
                 CoronaEventBus.removeActivity(sbn.key)
             }
 
-            // 媒體、前景服務與持續性進行中活動由專用模組處理，不當作一般彈窗通知
-            if ((flags and Notification.FLAG_ONGOING_EVENT) != 0) return
-            if ((flags and Notification.FLAG_FOREGROUND_SERVICE) != 0) return
-            if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
-            if (extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return
-            if (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) return
+            if (isFilteredOutByUser(isCriticalActivity = false)) {
+                logSkip("filtered_${cfg.notifFilterMode.lowercase()}", actions.size)
+                return
+            }
+
+            val isOngoing = (flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val isFgs = (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
+            val hasMeaningfulContent = hasTitle || hasText || hasCI || actions.isNotEmpty()
+            val isSystemUsbOrActionable = sbn.packageName == "android" && hasMeaningfulContent
+
+            if (extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ||
+                extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
+            ) {
+                logSkip("progress_handled_by_activity", actions.size)
+                return
+            }
+
+            if ((isOngoing || isFgs) && !isSystemUsbOrActionable && !(hasMeaningfulContent && (hasCI || actions.isNotEmpty()))) {
+                logSkip("ongoing_or_fgs_without_action", actions.size)
+                return
+            }
+        } else if (isFilteredOutByUser(isCriticalActivity = false)) {
+            logSkip("filtered_${cfg.notifFilterMode.lowercase()}", actions.size)
+            return
         }
 
         val ranking = Ranking()
         val hasRanking = currentRanking?.getRanking(sbn.key, ranking) == true
         if (!isScreenshot && hasRanking) {
-            if (ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return
-            if (ranking.isAmbient) return
+            val isSystemActionable = sbn.packageName == "android" && (hasCI || actions.isNotEmpty())
+            if (!isSystemActionable && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) {
+                logSkip("low_importance_${ranking.importance}", actions.size)
+                return
+            }
+            if (!isSystemActionable && ranking.isAmbient) {
+                logSkip("ambient", actions.size)
+                return
+            }
         }
 
-        // 過濾過期或服務重連重播的舊通知
-        if (sbn.postTime > 0L && (System.currentTimeMillis() - sbn.postTime) > 10_000L) return
+        // 過濾過期或服務重連重播的舊通知（系統即時 USB/硬體選項通知放寬至 30s）
+        val maxAgeMs = if (sbn.packageName == "android") 30_000L else 10_000L
+        if (sbn.postTime > 0L && (System.currentTimeMillis() - sbn.postTime) > maxAgeMs) {
+            logSkip("stale_post_time", actions.size)
+            return
+        }
 
-        if (title.isEmpty() && text.isEmpty() && !isScreenshot) return
+        if (!hasTitle && !hasText && !isScreenshot) {
+            logSkip("empty_title_and_text", actions.size)
+            return
+        }
 
         val bigPicture = if (isScreenshot || extras.containsKey(Notification.EXTRA_PICTURE) ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && extras.containsKey(Notification.EXTRA_PICTURE_ICON))
@@ -120,7 +203,6 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
         }
 
         if (isScreenshot) {
-            val ch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId else ""
             val imp = if (hasRanking) ranking.importance else -1
             Log.d(
                 TAG_NOTIF,
@@ -134,12 +216,19 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
         if (prev != null) {
             if (isScreenshot) {
                 val timeDiff = kotlin.math.abs(sbn.postTime - prev.postTime)
-                if (timeDiff <= 1000L && bigPicture == null && prev.title == title && prev.text == text) {
+                if (timeDiff <= 1000L && bigPicture == null && prev.title == title && prev.text == displayText) {
+                    logSkip("dedup_screenshot", actions.size)
                     return
                 }
             } else {
-                if ((flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0) return
-                if (prev.title == title && prev.text == text) return
+                if ((flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0) {
+                    logSkip("only_alert_once", actions.size)
+                    return
+                }
+                if (prev.title == title && prev.text == displayText) {
+                    logSkip("dedup_same_content", actions.size)
+                    return
+                }
             }
         }
 
@@ -154,7 +243,6 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
             drawableToBitmap(drawable, 72)
         }.getOrNull()
 
-        val actions = ActivityParser.extractActions(this, notification, sbn.packageName)
         var replyAction: NotificationReplyAction? = null
         var markReadIntent: PendingIntent? = null
 
@@ -171,18 +259,19 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
             }
         }
 
-        alertedNotifications[sbn.key] = AlertFingerprint(title, text, sbn.postTime)
+        alertedNotifications[sbn.key] = AlertFingerprint(title, displayText, sbn.postTime)
         CoronaEventBus.postNotification(
             NotificationPayload(
                 key = sbn.key,
                 packageName = sbn.packageName,
                 appName = appName,
                 title = title.ifEmpty { appName },
-                text = text,
+                text = displayText,
                 postTime = sbn.postTime,
                 appIcon = appIcon,
                 bigPicture = bigPicture,
                 isScreenshot = isScreenshot,
+                isClearable = sbn.isClearable,
                 replyAction = replyAction,
                 markReadIntent = markReadIntent,
                 contentIntent = notification.contentIntent,

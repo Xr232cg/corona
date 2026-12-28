@@ -165,4 +165,37 @@
     <string name="appearance_unlock_anim_sub">Show scanning brackets and checkmark glow when unlocking</string>
     <string name="appearance_assistant_wave">Voice Assistant Waveform</string>
     <string name="appearance_assistant_wave_sub">Show listening / speaking waveform after launching assistant</string>
+    <string name="appearance_compact_events">Compact System Event Pills</string>
+    <string name="appearance_compact_events_sub">Show unlock, charging, and ringer alerts as slim 3-column pills around cutout</string>
+
+    <string name="features_output_mode_title">Media Output Panel Mode</string>
+    <string name="output_mode_samsung_direct">Samsung Direct</string>
+    <string name="output_mode_system_switcher">System Switcher</string>
+    <string name="output_mode_samsung_shizuku">Samsung (Shizuku)</string>
+
+    <string name="features_notif_filter_title">App Notification Filter</string>
+    <string name="notif_filter_all">All</string>
+    <string name="notif_filter_blacklist">Blacklist</string>
+    <string name="notif_filter_whitelist">Whitelist</string>
+    <string name="notif_filter_protect_critical">Protect Calls / Timers / Recording</string>
+    <string name="notif_filter_protect_critical_sub">Always allow ongoing call, timer, and recording activities</string>
+    <string name="notif_filter_edit_btn">Edit List (%1$d selected)</string>
+    <string name="notif_filter_dialog_title">Select Apps</string>
+    <string name="notif_filter_search_hint">Search app name or package…</string>
+    <string name="notif_filter_include_system">Show system apps</string>
+    <string name="notif_filter_save">Save</string>
+    <string name="notif_filter_cancel">Cancel</string>
+    <string name="notif_filter_loading">Loading apps…</string>
+
+    <string name="features_notif_gestures_title">Notification Gestures</string>
+    <string name="notif_gesture_tap_close">Tap Anywhere to Close</string>
+    <string name="notif_gesture_tap_close_sub">Close expanded notification card by tapping outside or blank area</string>
+    <string name="notif_gesture_scope_both">Card &amp; Outside</string>
+    <string name="notif_gesture_scope_outside">Outside Only</string>
+    <string name="notif_gesture_swipe_up">Swipe Up to Collapse</string>
+    <string name="notif_gesture_swipe_up_sub">Keep notification in system shade</string>
+    <string name="notif_gesture_swipe_horiz">Swipe Left/Right to Dismiss</string>
+    <string name="notif_gesture_swipe_horiz_sub">Ignored on horizontal action button bar</string>
+    <string name="notif_gesture_dismiss_system">Also Clear from System Shade</string>
+    <string name="notif_gesture_dismiss_system_sub">Only affects clearable notifications; off by default</string>
 </resources>

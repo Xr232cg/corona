@@ -131,4 +131,23 @@
     <string name="features_shizuku_ok">WRITE_SECURE_SETTINGS granted via Shizuku</string>
     <string name="features_shizuku_fail">Shizuku grant failed</string>
     <string name="features_suppress_headsup">Suppress System Heads-up Banners</string>
+
+    <string name="features_quick_actions_title">Island Quick Actions</string>
+    <string name="features_quick_actions_enable">Enable Quick Actions &amp; Clipboard</string>
+    <string name="features_quick_actions_sub">Long-press the island for torch, screenshot, lock screen, camera, sound mode, and clipboard</string>
+
+    <string name="qa_title">Quick Actions</string>
+    <string name="qa_torch">Torch</string>
+    <string name="qa_torch_unavailable">Flashlight unavailable</string>
+    <string name="qa_screenshot">Screenshot</string>
+    <string name="qa_lock_screen">Lock</string>
+    <string name="qa_camera">Camera</string>
+    <string name="qa_camera_unavailable">Camera app not found</string>
+    <string name="qa_sound_ring">Ring</string>
+    <string name="qa_sound_vibrate">Vibrate</string>
+    <string name="qa_sound_silent">Silent</string>
+    <string name="qa_dnd_policy_required">Grant Do Not Disturb access to switch to Silent mode</string>
+    <string name="qa_clipboard_empty">Clipboard empty (tap to read)</string>
+    <string name="qa_clipboard_copied">Copied to clipboard</string>
+    <string name="qa_requires_api28">Requires Android 9+</string>
 </resources>

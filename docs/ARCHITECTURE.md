@@ -10,6 +10,8 @@ app/src/main/java/com/xr232cg/corona/
 ├── core/
 │   ├── data/
 │   │   └── IslandConfigStore.kt        # DataStore Preferences（目前含動態島尺寸/座標）、JSON 備份/還原
+│   ├── i18n/
+│   │   └── CoronaLocale.kt             # 多語系動態切換（跟隨系統 / 繁體中文 / English）
 │   ├── bus/                            # 共用事件匯流排與 StateFlow（媒體、通知、前景 App、系統狀態）
 │   ├── permissions/                    # 權限與 One UI 電池最佳化狀態檢查工具
 │   └── model/                          # IslandActivity、PieRing、PieAction、ExclusionConfig 等核心模型
@@ -22,9 +24,11 @@ app/src/main/java/com/xr232cg/corona/
 │   └── ShizukuBridge.kt                # 選配 Shizuku / ADB（WRITE_SECURE_SETTINGS）橋接
 ├── island/                             # 動態島專屬模組（Agent A 範圍）
 │   ├── DynamicIslandView.kt            # 膠囊與展開視圖、Spring 動畫、雙膠囊分裂（Split Island）
+│   ├── MiniMediaStatusView.kt          # 收合膠囊右側動態媒體狀態圖示（波形／緩衝／暫停）
 │   ├── ActivityParser.kt               # 通話、計時器/鬧鐘、導航、外送、下載解析
 │   ├── ReplyHandler.kt                 # Notification RemoteInput 直接回覆與標記已讀
-│   ├── EnergyRingView.kt               # 挖孔邊緣電量環與 Edge Lighting
+│   ├── EnergyRingView.kt               # 挖孔邊緣電量環
+│   ├── EdgeLightingView.kt             # 全螢幕邊緣流光覆蓋層
 │   └── IslandQuickActions.kt           # 島內快捷工具列與剪貼簿入口
 ├── pie/                                # 單手扇形選單專屬模組（Agent B 範圍）
 │   ├── EdgeHandleView.kt               # 左右邊緣觸控穿透把手、IME 鍵盤避讓上移

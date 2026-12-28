@@ -38,7 +38,8 @@ data class IslandConfig(
     val energyRingEnabled: Boolean = false,
     val energyRingThicknessDp: Float = 2.5f,
     val edgeLightingEnabled: Boolean = false,
-    val edgeLightingDurationMs: Long = 2000L
+    val edgeLightingDurationMs: Long = 2000L,
+    val quickActionsEnabled: Boolean = true
 )
 
 class IslandConfigStore(private val context: Context) {
@@ -67,6 +68,7 @@ class IslandConfigStore(private val context: Context) {
         val ENERGY_RING_THICKNESS_DP = floatPreferencesKey("energy_ring_thickness_dp")
         val EDGE_LIGHTING_ENABLED = booleanPreferencesKey("edge_lighting_enabled")
         val EDGE_LIGHTING_DURATION_MS = longPreferencesKey("edge_lighting_duration_ms")
+        val QUICK_ACTIONS_ENABLED = booleanPreferencesKey("quick_actions_enabled")
     }
 
     val configFlow: Flow<IslandConfig> = context.dataStore.data.map { prefs ->
@@ -99,7 +101,8 @@ class IslandConfigStore(private val context: Context) {
             energyRingEnabled = prefs[Keys.ENERGY_RING_ENABLED] ?: false,
             energyRingThicknessDp = (prefs[Keys.ENERGY_RING_THICKNESS_DP] ?: 2.5f).coerceIn(1f, 8f),
             edgeLightingEnabled = prefs[Keys.EDGE_LIGHTING_ENABLED] ?: false,
-            edgeLightingDurationMs = (prefs[Keys.EDGE_LIGHTING_DURATION_MS] ?: 2000L).coerceIn(1000L, 4000L)
+            edgeLightingDurationMs = (prefs[Keys.EDGE_LIGHTING_DURATION_MS] ?: 2000L).coerceIn(1000L, 4000L),
+            quickActionsEnabled = prefs[Keys.QUICK_ACTIONS_ENABLED] ?: true
         )
     }
 
@@ -129,6 +132,7 @@ class IslandConfigStore(private val context: Context) {
             prefs[Keys.ENERGY_RING_THICKNESS_DP] = config.energyRingThicknessDp.coerceIn(1f, 8f)
             prefs[Keys.EDGE_LIGHTING_ENABLED] = config.edgeLightingEnabled
             prefs[Keys.EDGE_LIGHTING_DURATION_MS] = config.edgeLightingDurationMs.coerceIn(1000L, 4000L)
+            prefs[Keys.QUICK_ACTIONS_ENABLED] = config.quickActionsEnabled
         }
     }
 }

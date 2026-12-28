@@ -51,6 +51,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private var lastSplitXOffsetPx = 0
     private var isLandscape = false
     private var isFullscreen = false
+    private var isIslandCoveringCutout = false
     private var lastFullscreenCheckMs = 0L
     private var systemEventReceiver: SystemEventReceiver? = null
 
@@ -107,6 +108,13 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 }
                 if (curView.isAttachedToWindow) {
                     windowManager.updateViewLayout(curView, params)
+                }
+            },
+            onGlobalAction = { action -> performGlobalAction(action) },
+            onOverlayCoveringCutoutChanged = { covering ->
+                if (isIslandCoveringCutout != covering) {
+                    isIslandCoveringCutout = covering
+                    updateIslandVisibility()
                 }
             }
         )
@@ -304,7 +312,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         val view = islandView ?: return
         val shouldHide = isAvoidanceHidden()
         view.visibility = if (shouldHide) View.GONE else View.VISIBLE
-        energyRingView?.visibility = if (!shouldHide && currentConfig.energyRingEnabled) {
+        energyRingView?.visibility = if (!shouldHide && currentConfig.energyRingEnabled && !isIslandCoveringCutout) {
             View.VISIBLE
         } else {
             View.GONE

@@ -80,6 +80,21 @@ fun FeaturesTab(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
+                    context.getString(R.string.features_quick_actions_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                ToggleRow(
+                    title = context.getString(R.string.features_quick_actions_enable),
+                    subtitle = context.getString(R.string.features_quick_actions_sub),
+                    checked = config.quickActionsEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(quickActionsEnabled = it)) }
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
                     context.getString(R.string.features_activities_title),
                     style = MaterialTheme.typography.titleMedium
                 )

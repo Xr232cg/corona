@@ -39,6 +39,9 @@ object ActivityParser {
     private val DELIVERY_KEYWORDS = listOf("外送", "送達", "取餐", "外送員", "delivering", "arriving")
     private val TIMER_KEYWORDS = listOf("計時器", "timer", "碼表", "stopwatch", "倒數", "鬧鐘", "alarm")
     private val PAUSED_KEYWORDS = listOf("暫停", "paused", "pause")
+    private val CLOCK_TIME_GUARD_KEYWORDS = listOf(
+        "鬧鐘", "alarm", "響起", "結束", "ends", "until", "am", "pm", "上午", "下午"
+    )
     private val TIME_REGEX = Regex("""\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b""")
 
     private data class TimerParseResult(
@@ -115,6 +118,7 @@ object ActivityParser {
                 notification = notification,
                 pkg = pkg,
                 channelId = channelId,
+                postTime = sbn.postTime,
                 usesChronometer = usesChronometer,
                 isCountDownExtra = isCountDownExtra,
                 title = title,
@@ -218,6 +222,7 @@ object ActivityParser {
         notification: Notification,
         pkg: String,
         channelId: String,
+        postTime: Long,
         usesChronometer: Boolean,
         isCountDownExtra: Boolean,
         title: String,
@@ -238,9 +243,13 @@ object ActivityParser {
         var isPaused = isPausedText
         var displayTimeText = ""
 
+        val whenMatchesPostTime = notification.`when` > 0L && postTime > 0L &&
+            kotlin.math.abs(notification.`when` - postTime) < 2000L
+
         val needsRemoteFallback = isClockPkg && (
             targetEpochMs == 0L ||
                 (isCountDown && targetEpochMs <= now) ||
+                whenMatchesPostTime ||
                 isPaused
             )
 
@@ -254,12 +263,15 @@ object ActivityParser {
             }
         }
 
-        if (displayTimeText.isBlank() && (targetEpochMs == 0L || isPaused)) {
+        val isClockTimeGuarded = notification.category == Notification.CATEGORY_ALARM ||
+            CLOCK_TIME_GUARD_KEYWORDS.any { combined.contains(it) }
+
+        if (displayTimeText.isBlank() && (targetEpochMs == 0L || whenMatchesPostTime || isPaused)) {
             val match = TIME_REGEX.find("$title $text $subText")
             if (match != null) {
                 val parsedMs = parseMatchedDurationMs(match)
                 displayTimeText = match.value
-                if (!isPaused && parsedMs > 0L && isCountDown) {
+                if (!isClockTimeGuarded && !isPaused && parsedMs > 0L && isCountDown) {
                     targetEpochMs = now + parsedMs
                 }
             }
@@ -270,12 +282,17 @@ object ActivityParser {
             val hasContent = notification.contentView != null
             @Suppress("DEPRECATION")
             val hasBigContent = notification.bigContentView != null
+            @Suppress("DEPRECATION")
+            val hasHeadsUp = notification.headsUpContentView != null
             val remainingMs = if (targetEpochMs > 0L && isCountDown) targetEpochMs - now else 0L
+            val extrasDump = formatNonBitmapExtras(notification)
             Log.d(
                 TAG_TIMER,
-                "pkg=$pkg ch=$channelId when=${notification.`when`} showChrono=$usesChronometer " +
-                    "countDown=$isCountDown title='$title' text='$text' hasCV=$hasContent " +
-                    "hasBigCV=$hasBigContent remainingMs=$remainingMs paused=$isPaused disp='$displayTimeText'"
+                "pkg=$pkg ch=$channelId cat=${notification.category} flags=${notification.flags} " +
+                    "when=${notification.`when`} postTime=$postTime now=$now elapsed=${SystemClock.elapsedRealtime()} " +
+                    "showChrono=$usesChronometer countDown=$isCountDown title='$title' text='$text' " +
+                    "hasCV=$hasContent hasBigCV=$hasBigContent hasHeadsUpCV=$hasHeadsUp " +
+                    "remainingMs=$remainingMs paused=$isPaused disp='$displayTimeText' extras={$extrasDump}"
             )
         }
 
@@ -288,66 +305,93 @@ object ActivityParser {
     }
 
     @Suppress("DEPRECATION")
+    private fun formatNonBitmapExtras(notification: Notification): String {
+        val extras = notification.extras ?: return ""
+        return extras.keySet().mapNotNull { key ->
+            val value = extras.get(key)
+            if (value is Bitmap) null else "$key=$value"
+        }.joinToString(", ")
+    }
+
+    @Suppress("DEPRECATION")
     private fun parseFromRemoteViews(
         context: Context,
         notification: Notification,
         defaultCountDown: Boolean
     ): TimerParseResult? {
-        val rv = notification.bigContentView ?: notification.contentView ?: return null
-        return runCatching {
-            val host = FrameLayout(context)
-            val inflated = rv.apply(context, host)
-            val chronos = mutableListOf<Chronometer>()
-            val texts = mutableListOf<String>()
-            collectViews(inflated, chronos, texts)
-            Log.d(TAG_TIMER, "RV inflated: chronos=${chronos.size} texts=$texts")
+        val candidates = listOfNotNull(
+            notification.bigContentView,
+            notification.contentView,
+            notification.headsUpContentView
+        )
+        if (candidates.isEmpty()) return null
 
-            val now = System.currentTimeMillis()
-            val elapsedNow = SystemClock.elapsedRealtime()
+        val isClockTimeGuarded = notification.category == Notification.CATEGORY_ALARM
 
-            for (c in chronos) {
-                val baseElapsed = c.base
-                val countDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    c.isCountDown
-                } else {
-                    defaultCountDown
-                }
-                val diffMs = baseElapsed - elapsedNow
-                val epochMs = now + diffMs
-                val textStr = c.text?.toString().orEmpty()
-                Log.d(
-                    TAG_TIMER,
-                    "RV Chrono: base=$baseElapsed elapsedNow=$elapsedNow countDown=$countDown diffMs=$diffMs text='$textStr'"
-                )
-                if (baseElapsed > 0L && (!countDown || epochMs > now)) {
-                    return@runCatching TimerParseResult(
-                        targetEpochMs = epochMs,
-                        isCountDown = countDown,
-                        isPaused = false,
-                        displayTimeText = if (textStr == "00:00") "" else textStr
+        for ((index, rv) in candidates.withIndex()) {
+            val result = runCatching {
+                val host = FrameLayout(context)
+                val inflated = rv.apply(context, host)
+                val chronos = mutableListOf<Chronometer>()
+                val texts = mutableListOf<String>()
+                collectViews(inflated, chronos, texts)
+                Log.d(TAG_TIMER, "RV[$index] inflated: chronos=${chronos.size} texts=$texts")
+
+                val now = System.currentTimeMillis()
+                val elapsedNow = SystemClock.elapsedRealtime()
+
+                for (c in chronos) {
+                    val baseElapsed = c.base
+                    val countDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        c.isCountDown
+                    } else {
+                        defaultCountDown
+                    }
+                    val diffMs = baseElapsed - elapsedNow
+                    val epochMs = now + diffMs
+                    val textStr = c.text?.toString().orEmpty()
+                    Log.d(
+                        TAG_TIMER,
+                        "RV[$index] Chrono: base=$baseElapsed elapsedNow=$elapsedNow countDown=$countDown diffMs=$diffMs text='$textStr'"
                     )
+                    if (baseElapsed > 0L && (!countDown || epochMs > now)) {
+                        return@runCatching TimerParseResult(
+                            targetEpochMs = epochMs,
+                            isCountDown = countDown,
+                            isPaused = false,
+                            displayTimeText = if (textStr == "00:00") "" else textStr
+                        )
+                    }
                 }
-            }
 
-            val joinedLower = texts.joinToString(" ").lowercase(Locale.ROOT)
-            val paused = PAUSED_KEYWORDS.any { joinedLower.contains(it) }
-            for (t in texts) {
-                val match = TIME_REGEX.find(t)
-                if (match != null && match.value != "00:00") {
-                    val parsedMs = parseMatchedDurationMs(match)
-                    val target = if (!paused && defaultCountDown && parsedMs > 0L) now + parsedMs else 0L
-                    return@runCatching TimerParseResult(
-                        targetEpochMs = target,
-                        isCountDown = defaultCountDown,
-                        isPaused = paused,
-                        displayTimeText = match.value
-                    )
+                val joinedLower = texts.joinToString(" ").lowercase(Locale.ROOT)
+                val paused = PAUSED_KEYWORDS.any { joinedLower.contains(it) }
+                val guarded = isClockTimeGuarded || CLOCK_TIME_GUARD_KEYWORDS.any { joinedLower.contains(it) }
+                for (t in texts) {
+                    val match = TIME_REGEX.find(t)
+                    if (match != null && match.value != "00:00") {
+                        val parsedMs = parseMatchedDurationMs(match)
+                        val target = if (!guarded && !paused && defaultCountDown && parsedMs > 0L) {
+                            now + parsedMs
+                        } else {
+                            0L
+                        }
+                        return@runCatching TimerParseResult(
+                            targetEpochMs = target,
+                            isCountDown = defaultCountDown,
+                            isPaused = paused,
+                            displayTimeText = match.value
+                        )
+                    }
                 }
-            }
-            null
-        }.onFailure {
-            Log.w(TAG_TIMER, "RemoteViews parse failed", it)
-        }.getOrNull()
+                null
+            }.onFailure {
+                Log.w(TAG_TIMER, "RV[$index] RemoteViews parse failed", it)
+            }.getOrNull()
+
+            if (result != null) return result
+        }
+        return null
     }
 
     private fun collectViews(view: View, chronos: MutableList<Chronometer>, texts: MutableList<String>) {

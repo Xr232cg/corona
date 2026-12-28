@@ -10,15 +10,17 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.SweepGradient
+import android.os.Build
 import android.provider.Settings
 import android.util.TypedValue
+import android.view.RoundedCorner
 import android.view.View
 import android.view.animation.LinearInterpolator
 
 class EdgeLightingView(context: Context) : View(context) {
 
     private val strokePx = dpToPx(4f)
-    private val cornerRadiusPx = dpToPx(42f)
+    private var cornerRadiusPx = dpToPx(42f)
     private val edgeRect = RectF()
     private val shaderMatrix = Matrix()
 
@@ -51,15 +53,23 @@ class EdgeLightingView(context: Context) : View(context) {
         }
 
         currentColor = color
+        resolveCornerRadius()
         rebuildShader(width, height)
+        alpha = 0f
         visibility = VISIBLE
 
         val safeDuration = durationMs.coerceIn(1000L, 4000L)
-        animator = ValueAnimator.ofFloat(0f, 360f).apply {
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = safeDuration
             interpolator = LinearInterpolator()
             addUpdateListener { va ->
-                rotationDeg = va.animatedValue as Float
+                val fraction = va.animatedValue as Float
+                rotationDeg = fraction * 360f
+                alpha = when {
+                    fraction < 0.15f -> (fraction / 0.15f).coerceIn(0f, 1f)
+                    fraction > 0.80f -> ((1f - fraction) / 0.20f).coerceIn(0f, 1f)
+                    else -> 1f
+                }
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -70,6 +80,7 @@ class EdgeLightingView(context: Context) : View(context) {
                 }
 
                 override fun onAnimationEnd(animation: Animator) {
+                    alpha = 0f
                     visibility = GONE
                     if (!cancelled) {
                         onFinished()
@@ -83,14 +94,32 @@ class EdgeLightingView(context: Context) : View(context) {
     fun stopEffect() {
         animator?.cancel()
         animator = null
+        alpha = 0f
         visibility = GONE
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resolveCornerRadius()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        resolveCornerRadius()
         val half = strokePx / 2f
         edgeRect.set(half, half, (w - half).coerceAtLeast(half), (h - half).coerceAtLeast(half))
         rebuildShader(w, h)
+    }
+
+    private fun resolveCornerRadius() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val radius = rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius
+            if (radius != null && radius > 0) {
+                cornerRadiusPx = radius.toFloat()
+                return
+            }
+        }
+        cornerRadiusPx = dpToPx(42f)
     }
 
     private fun rebuildShader(w: Int, h: Int) {

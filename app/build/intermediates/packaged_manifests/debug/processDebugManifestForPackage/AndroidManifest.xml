@@ -28,6 +28,7 @@
         android:icon="@android:drawable/sym_def_app_icon"
         android:label="Corona Island"
         android:localeConfig="@xml/locale_config"
+        android:testOnly="true"
         android:theme="@android:style/Theme.Material.NoActionBar" >
         <activity
             android:name="com.xr232cg.corona.MainActivity"

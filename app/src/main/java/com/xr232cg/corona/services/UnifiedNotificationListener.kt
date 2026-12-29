@@ -9,6 +9,8 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -35,6 +37,8 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
 
     private var mediaMonitor: UnifiedMediaMonitor? = null
     private val alertedNotifications = HashMap<String, AlertFingerprint>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val quickShareAutoClearRunnables = HashMap<String, Runnable>()
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -62,11 +66,28 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
     private fun cleanup() {
         mediaMonitor?.stop()
         mediaMonitor = null
+        quickShareAutoClearRunnables.values.forEach { mainHandler.removeCallbacks(it) }
+        quickShareAutoClearRunnables.clear()
         alertedNotifications.clear()
         CoronaEventBus.clearActivities()
         if (CoronaEventBus.notificationActionDelegate === this) {
             CoronaEventBus.notificationActionDelegate = null
         }
+    }
+
+    private fun cancelQuickShareAutoClear(key: String) {
+        quickShareAutoClearRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    private fun scheduleQuickShareAutoClear(key: String, delayMs: Long = 3000L) {
+        cancelQuickShareAutoClear(key)
+        val r = Runnable {
+            quickShareAutoClearRunnables.remove(key)
+            CoronaEventBus.removeActivity(key)
+            CoronaEventBus.dismissNotification(key)
+        }
+        quickShareAutoClearRunnables[key] = r
+        mainHandler.postDelayed(r, delayMs)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -119,6 +140,7 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
         }
 
         val isQuickShare = ActivityParser.isQuickShareCandidate(sbn.packageName, ch, title, displayText, subText)
+        val isQuickShareDone = isQuickShare && ActivityParser.isQuickShareDoneOrFailed(notification, title, displayText)
         val parsedResult = if (!isScreenshot) {
             ActivityParser.parseWithActions(this, sbn)
         } else {
@@ -129,19 +151,29 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
 
         if (!isScreenshot) {
             if (parsedActivity != null) {
-                // Quick Share / progress / critical activities always update without dedup or importance blocking
+                // Respect user blacklist/whitelist; protect critical activities when enabled
                 val isCritical = parsedActivity.type == ActivityType.CALL ||
                     parsedActivity.type == ActivityType.TIMER ||
                     parsedActivity.type == ActivityType.RECORDING
-                val bypassFilter = isCritical || isQuickShare || parsedActivity.type == ActivityType.DOWNLOAD
-                if (!bypassFilter && isFilteredOutByUser(isCriticalActivity = false)) {
+                if (isFilteredOutByUser(isCriticalActivity = isCritical)) {
                     logSkip("filtered_${cfg.notifFilterMode.lowercase()}", actions.size)
+                    cancelQuickShareAutoClear(sbn.key)
                     CoronaEventBus.removeActivity(sbn.key)
                     return
+                }
+                if (isQuickShareDone) {
+                    scheduleQuickShareAutoClear(sbn.key, 3000L)
+                } else if (isQuickShare) {
+                    cancelQuickShareAutoClear(sbn.key)
                 }
                 CoronaEventBus.upsertActivity(parsedActivity)
                 return
             } else {
+                if (isQuickShareDone) {
+                    scheduleQuickShareAutoClear(sbn.key, 3000L)
+                } else {
+                    cancelQuickShareAutoClear(sbn.key)
+                }
                 CoronaEventBus.removeActivity(sbn.key)
             }
 
@@ -315,6 +347,8 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn != null) {
+            cancelQuickShareAutoClear(sbn.key)
+            ActivityParser.removeStopwatchAnchor(sbn.key)
             alertedNotifications.remove(sbn.key)
             CoronaEventBus.removeActivity(sbn.key)
             CoronaEventBus.dismissNotification(sbn.key)

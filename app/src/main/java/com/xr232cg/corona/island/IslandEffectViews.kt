@@ -13,7 +13,6 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
 import android.view.animation.LinearInterpolator
-import android.view.animation.OvershootInterpolator
 import com.xr232cg.corona.core.bus.AssistantWaveState
 import com.xr232cg.corona.core.bus.UnlockAnimState
 import kotlin.math.PI
@@ -87,8 +86,7 @@ class UnlockAnimView(context: Context) : View(context) {
     }
 
     fun setState(nextState: UnlockAnimState) {
-        val enteringUnlocked = nextState == UnlockAnimState.UNLOCKED
-        if (state == nextState && !enteringUnlocked) return
+        if (state == nextState) return
         state = nextState
         refreshAnimScale()
         scanAnimator.cancel()

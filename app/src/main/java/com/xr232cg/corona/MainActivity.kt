@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -62,7 +61,6 @@ import com.xr232cg.corona.ui.FeaturesTab
 import com.xr232cg.corona.ui.OverviewTab
 import com.xr232cg.corona.ui.pie.PieTab
 import kotlinx.coroutines.launch
-import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,7 +100,6 @@ private fun CoronaSettingsScreen(
     var writeSecureGranted by remember {
         mutableStateOf(ShizukuBridge.hasWriteSecureSettingsPermission(baseContext))
     }
-    var shizukuAvailable by remember { mutableStateOf(ShizukuBridge.isShizukuAvailable()) }
     var bluetoothConnectGranted by remember { mutableStateOf(hasBluetoothConnectPermission(baseContext)) }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
@@ -112,33 +109,20 @@ private fun CoronaSettingsScreen(
     }
 
     DisposableEffect(lifecycleOwner) {
+        ShizukuBridge.ensureListenersRegistered(baseContext)
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessibilityEnabled = isAccessibilityEnabled(baseContext)
                 notificationEnabled = isNotificationListenerEnabled(baseContext)
                 batteryUnrestricted = isBatteryUnrestricted(baseContext)
                 writeSecureGranted = ShizukuBridge.hasWriteSecureSettingsPermission(baseContext)
-                shizukuAvailable = ShizukuBridge.isShizukuAvailable()
+                ShizukuBridge.refreshStatus(baseContext)
                 bluetoothConnectGranted = hasBluetoothConnectPermission(baseContext)
             }
         }
-        val shizukuListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-            if (requestCode == ShizukuBridge.REQUEST_CODE_SHIZUKU &&
-                grantResult == PackageManager.PERMISSION_GRANTED
-            ) {
-                val granted = ShizukuBridge.grantWriteSecureSettingsViaShizuku(baseContext)
-                writeSecureGranted = granted
-                val msg = localizedCtx.getString(
-                    if (granted) R.string.features_shizuku_ok else R.string.features_shizuku_fail
-                )
-                Toast.makeText(baseContext, msg, Toast.LENGTH_SHORT).show()
-            }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
-        runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            runCatching { Shizuku.removeRequestPermissionResultListener(shizukuListener) }
         }
     }
 
@@ -196,7 +180,6 @@ private fun CoronaSettingsScreen(
                     2 -> FeaturesTab(
                         config = config,
                         writeSecureGranted = writeSecureGranted,
-                        shizukuAvailable = shizukuAvailable,
                         bluetoothConnectGranted = bluetoothConnectGranted,
                         onShizukuGranted = { granted -> writeSecureGranted = granted },
                         onRequestBluetoothPermission = {

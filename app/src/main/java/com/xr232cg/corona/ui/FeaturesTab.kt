@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import com.xr232cg.corona.core.i18n.CoronaLocale
 import com.xr232cg.corona.services.ShizukuBridge
 import com.xr232cg.corona.services.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class InstalledAppEntry(
@@ -67,7 +69,6 @@ private data class InstalledAppEntry(
 fun FeaturesTab(
     config: IslandConfig,
     writeSecureGranted: Boolean,
-    shizukuAvailable: Boolean,
     bluetoothConnectGranted: Boolean,
     onShizukuGranted: (Boolean) -> Unit,
     onRequestBluetoothPermission: () -> Unit,
@@ -76,6 +77,7 @@ fun FeaturesTab(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     var showAppPickerDialog by remember { mutableStateOf(false) }
     val shizukuStatus by ShizukuBridge.statusFlow.collectAsState()
     var localWriteSecure by remember(writeSecureGranted) { mutableStateOf(writeSecureGranted) }
@@ -85,23 +87,31 @@ fun FeaturesTab(
         ShizukuBridge.ensureListenersRegistered(context)
         ShizukuBridge.setPermissionResultCallback { granted ->
             if (granted) {
-                val ok = ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
-                localWriteSecure = ok || ShizukuBridge.hasWriteSecureSettingsPermission(context)
-                onShizukuGranted(localWriteSecure)
-                val msg = context.getString(
-                    if (localWriteSecure) R.string.features_shizuku_ok else R.string.features_shizuku_fail
-                )
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
+                    }
+                    localWriteSecure = ok || ShizukuBridge.hasWriteSecureSettingsPermission(context)
+                    onShizukuGranted(localWriteSecure)
+                    val msg = context.getString(
+                        if (localWriteSecure) R.string.features_shizuku_ok else R.string.features_shizuku_fail
+                    )
+                    verifyMessage = if (localWriteSecure) "" else msg
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
             } else {
                 verifyMessage = context.getString(R.string.features_shizuku_hint_open)
             }
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                ShizukuBridge.refreshStatus(context)
+                val st = ShizukuBridge.refreshStatus(context)
                 val hasPerm = ShizukuBridge.hasWriteSecureSettingsPermission(context)
                 localWriteSecure = hasPerm
                 onShizukuGranted(hasPerm)
+                if (hasPerm || st == ShizukuStatus.AUTHORIZED) {
+                    verifyMessage = ""
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -137,7 +147,7 @@ fun FeaturesTab(
                     enabled = config.mediaModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(mediaBlurBackgroundEnabled = it)) }
                 )
-                if (config.mediaBlurBackgroundEnabled) {
+                if (config.mediaModuleEnabled && config.mediaBlurBackgroundEnabled) {
                     ConfigSlider(
                         label = context.getString(
                             R.string.features_media_blur_radius,
@@ -163,29 +173,31 @@ fun FeaturesTab(
                     enabled = config.mediaModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(mediaOutputButtonEnabled = it)) }
                 )
-                Text(
-                    context.getString(R.string.features_output_mode_title),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    LanguageChip(
-                        label = context.getString(R.string.output_mode_samsung_direct),
-                        selected = config.mediaOutputMode == "SAMSUNG_DIRECT",
-                        onClick = { onUpdateConfig(config.copy(mediaOutputMode = "SAMSUNG_DIRECT")) }
+                if (config.mediaModuleEnabled && config.mediaOutputButtonEnabled) {
+                    Text(
+                        context.getString(R.string.features_output_mode_title),
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                    LanguageChip(
-                        label = context.getString(R.string.output_mode_system_switcher),
-                        selected = config.mediaOutputMode == "SYSTEM_SWITCHER",
-                        onClick = { onUpdateConfig(config.copy(mediaOutputMode = "SYSTEM_SWITCHER")) }
-                    )
-                    LanguageChip(
-                        label = context.getString(R.string.output_mode_samsung_shizuku),
-                        selected = config.mediaOutputMode == "SAMSUNG_SHIZUKU",
-                        onClick = { onUpdateConfig(config.copy(mediaOutputMode = "SAMSUNG_SHIZUKU")) }
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LanguageChip(
+                            label = context.getString(R.string.output_mode_samsung_direct),
+                            selected = config.mediaOutputMode == "SAMSUNG_DIRECT",
+                            onClick = { onUpdateConfig(config.copy(mediaOutputMode = "SAMSUNG_DIRECT")) }
+                        )
+                        LanguageChip(
+                            label = context.getString(R.string.output_mode_system_switcher),
+                            selected = config.mediaOutputMode == "SYSTEM_SWITCHER",
+                            onClick = { onUpdateConfig(config.copy(mediaOutputMode = "SYSTEM_SWITCHER")) }
+                        )
+                        LanguageChip(
+                            label = context.getString(R.string.output_mode_samsung_shizuku),
+                            selected = config.mediaOutputMode == "SAMSUNG_SHIZUKU",
+                            onClick = { onUpdateConfig(config.copy(mediaOutputMode = "SAMSUNG_SHIZUKU")) }
+                        )
+                    }
                 }
             }
         }
@@ -255,7 +267,9 @@ fun FeaturesTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val isLeft = config.splitPillSide == "LEFT"
                     if (isLeft) {
-                        Button(onClick = {}) { Text(context.getString(R.string.features_split_left)) }
+                        FilledTonalButton(enabled = config.splitIslandEnabled, onClick = {}) {
+                            Text(context.getString(R.string.features_split_left))
+                        }
                         OutlinedButton(
                             enabled = config.splitIslandEnabled,
                             onClick = { onUpdateConfig(config.copy(splitPillSide = "RIGHT")) }
@@ -265,7 +279,9 @@ fun FeaturesTab(
                             enabled = config.splitIslandEnabled,
                             onClick = { onUpdateConfig(config.copy(splitPillSide = "LEFT")) }
                         ) { Text(context.getString(R.string.features_split_left)) }
-                        Button(onClick = {}) { Text(context.getString(R.string.features_split_right)) }
+                        FilledTonalButton(enabled = config.splitIslandEnabled, onClick = {}) {
+                            Text(context.getString(R.string.features_split_right))
+                        }
                     }
                 }
             }
@@ -406,9 +422,10 @@ fun FeaturesTab(
                     title = context.getString(R.string.notif_gesture_tap_close),
                     subtitle = context.getString(R.string.notif_gesture_tap_close_sub),
                     checked = config.notifTapAnywhereToClose,
+                    enabled = config.notificationModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(notifTapAnywhereToClose = it)) }
                 )
-                if (config.notifTapAnywhereToClose) {
+                if (config.notificationModuleEnabled && config.notifTapAnywhereToClose) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LanguageChip(
                             label = context.getString(R.string.notif_gesture_scope_both),
@@ -426,19 +443,21 @@ fun FeaturesTab(
                     title = context.getString(R.string.notif_gesture_swipe_up),
                     subtitle = context.getString(R.string.notif_gesture_swipe_up_sub),
                     checked = config.notifSwipeUpCollapse,
+                    enabled = config.notificationModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(notifSwipeUpCollapse = it)) }
                 )
                 ToggleRow(
                     title = context.getString(R.string.notif_gesture_swipe_horiz),
                     subtitle = context.getString(R.string.notif_gesture_swipe_horiz_sub),
                     checked = config.notifSwipeHorizontalDismiss,
+                    enabled = config.notificationModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(notifSwipeHorizontalDismiss = it)) }
                 )
                 ToggleRow(
                     title = context.getString(R.string.notif_gesture_dismiss_system),
                     subtitle = context.getString(R.string.notif_gesture_dismiss_system_sub),
                     checked = config.notifSwipeDismissFromSystem,
-                    enabled = config.notifSwipeHorizontalDismiss,
+                    enabled = config.notificationModuleEnabled && config.notifSwipeHorizontalDismiss,
                     onCheckedChange = { onUpdateConfig(config.copy(notifSwipeDismissFromSystem = it)) }
                 )
             }
@@ -553,16 +572,22 @@ fun FeaturesTab(
                             val st = ShizukuBridge.refreshStatus(context)
                             when (st) {
                                 ShizukuStatus.AUTHORIZED -> {
-                                    val granted = ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
-                                    localWriteSecure = granted || ShizukuBridge.hasWriteSecureSettingsPermission(context)
-                                    onShizukuGranted(localWriteSecure)
-                                    val msg = context.getString(
-                                        if (localWriteSecure) R.string.features_shizuku_ok else R.string.features_shizuku_fail
-                                    )
-                                    verifyMessage = msg
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    verifyMessage = ""
+                                    scope.launch {
+                                        val granted = withContext(Dispatchers.IO) {
+                                            ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
+                                        }
+                                        localWriteSecure = granted || ShizukuBridge.hasWriteSecureSettingsPermission(context)
+                                        onShizukuGranted(localWriteSecure)
+                                        val msg = context.getString(
+                                            if (localWriteSecure) R.string.features_shizuku_ok else R.string.features_shizuku_fail
+                                        )
+                                        verifyMessage = if (localWriteSecure) "" else msg
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                                 ShizukuStatus.NOT_AUTHORIZED -> {
+                                    verifyMessage = ""
                                     val started = ShizukuBridge.requestShizukuPermission(context)
                                     if (!started) {
                                         verifyMessage = context.getString(R.string.features_shizuku_hint_open)

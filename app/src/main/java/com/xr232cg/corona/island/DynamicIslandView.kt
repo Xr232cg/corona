@@ -282,7 +282,7 @@ class DynamicIslandView(
     private val collapsedMediaRow = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dpToPx(6f), 0, dpToPx(8f), 0)
+        setPadding(dpToPx(8f), 0, dpToPx(8f), 0)
         visibility = GONE
     }
     private val miniArtView = ImageView(context).apply {
@@ -294,8 +294,6 @@ class DynamicIslandView(
     private val miniMediaStatusView = MiniMediaStatusView(context)
     private val miniMediaTouchArea = FrameLayout(context).apply {
         setPadding(dpToPx(8f), 0, dpToPx(8f), 0)
-        isClickable = currentConfig.mediaRightTapPlayPauseEnabled
-        isFocusable = currentConfig.mediaRightTapPlayPauseEnabled
         setOnClickListener {
             if (currentConfig.mediaRightTapPlayPauseEnabled && mode == DisplayMode.MEDIA_COLLAPSED) {
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -304,13 +302,17 @@ class DynamicIslandView(
                 handleRootClick()
             }
         }
+        setOnLongClickListener { handleRootLongClick() }
+        // Must come AFTER setOnClickListener/setOnLongClickListener because Android forces clickable=true when setting listeners
+        isClickable = currentConfig.mediaRightTapPlayPauseEnabled
+        isFocusable = currentConfig.mediaRightTapPlayPauseEnabled
     }
 
     // --- Collapsed Activity 3-Column Views ---
     private val collapsedActivityRow = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dpToPx(6f), 0, dpToPx(8f), 0)
+        setPadding(dpToPx(8f), 0, dpToPx(8f), 0)
         visibility = GONE
     }
     private val activityMiniIconView = ImageView(context).apply {
@@ -508,7 +510,7 @@ class DynamicIslandView(
     private val compactUnlockRow = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dpToPx(8f), 0, dpToPx(6f), 0)
+        setPadding(dpToPx(8f), 0, dpToPx(8f), 0)
         visibility = GONE
     }
     private val compactUnlockLabelView = TextView(context).apply {
@@ -1162,6 +1164,7 @@ class DynamicIslandView(
         if (!config.unlockAnimEnabled && prevUnlockEnabled && unlockAnimState != UnlockAnimState.NONE) {
             unlockAnimState = UnlockAnimState.NONE
             unlockAnimView.setState(UnlockAnimState.NONE)
+            compactUnlockAnimView.setState(UnlockAnimState.NONE)
             reconcileQueueAndDisplay(forceTransition = true)
         }
         if (!config.assistantWaveformEnabled && prevAssistantEnabled && assistantWaveState != AssistantWaveState.NONE) {
@@ -1188,6 +1191,7 @@ class DynamicIslandView(
             (secondaryPillContainer.layoutParams as? LayoutParams)?.let { lp ->
                 lp.width = pillSize
                 lp.height = pillSize
+                secondaryPillContainer.layoutParams = lp
             }
         }
 
@@ -1281,6 +1285,7 @@ class DynamicIslandView(
         secondaryPillContainer.visibility = GONE
         mode = DisplayMode.IDLE
         hideAllInnerLayouts()
+        onOverlayCoveringCutoutChanged(false)
         val (w, h) = targetSizeFor(DisplayMode.IDLE)
         currentMainWidthPx = w
         currentHeightPx = h
@@ -1309,12 +1314,17 @@ class DynamicIslandView(
     }
 
     fun updateUnlockAnimState(state: UnlockAnimState) {
-        val isReTriggerUnlocked = state == UnlockAnimState.UNLOCKED
-        if (unlockAnimState == state && !isReTriggerUnlocked) return
+        if (unlockAnimState == state) return
         if (!currentConfig.unlockAnimEnabled && state != UnlockAnimState.NONE) return
         // Do not interrupt active call, reply input, or notification popup
         val hasActiveCall = ongoingActivities.any { it.type == ActivityType.CALL }
-        if (state != UnlockAnimState.NONE && (isReplying || hasActiveCall || mode == DisplayMode.NOTIFICATION)) return
+        if (state != UnlockAnimState.NONE && (isReplying || hasActiveCall || mode == DisplayMode.NOTIFICATION)) {
+            Log.d(
+                "CoronaBiometric",
+                "updateUnlockAnimState($state) blocked by isReplying=$isReplying hasCall=$hasActiveCall mode=$mode"
+            )
+            return
+        }
 
         unlockAnimState = state
         when (state) {
@@ -1387,7 +1397,10 @@ class DynamicIslandView(
             return
         }
         if (toast.id == activeToastId) return
-        if (mode == DisplayMode.NOTIFICATION) return
+        if (mode == DisplayMode.NOTIFICATION ||
+            mode == DisplayMode.UNLOCK_ANIM ||
+            mode == DisplayMode.ASSISTANT_WAVE
+        ) return
 
         activeToast = toast
         activeToastId = toast.id
@@ -1766,6 +1779,7 @@ class DynamicIslandView(
             DisplayMode.UNLOCK_ANIM -> {
                 unlockAnimState = UnlockAnimState.NONE
                 unlockAnimView.setState(UnlockAnimState.NONE)
+                compactUnlockAnimView.setState(UnlockAnimState.NONE)
                 CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
                 reconcileQueueAndDisplay(forceTransition = true)
             }
@@ -2206,7 +2220,10 @@ class DynamicIslandView(
         } else {
             payload.actions.filter { it.remoteInput == null && !isMarkReadTitle(it.title) }
         }
-        val renderedMirror = if (!isReplying && mirrorActions.isNotEmpty()) {
+        val renderedMirror = if (isReplying) {
+            // Preserve existing action chips while user is actively replying
+            notifActionsContainer.childCount > 0
+        } else if (mirrorActions.isNotEmpty()) {
             populateActionChips(
                 container = notifActionsContainer,
                 scroll = notifActionsScroll,

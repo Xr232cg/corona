@@ -34,13 +34,9 @@ object ShizukuBridge {
     @Volatile
     private var listenersRegistered = false
 
-    @Volatile
-    private var permissionRequestInFlight = false
-
     private var appContext: Context? = null
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        permissionRequestInFlight = false
         val ctx = appContext
         val status = if (ctx != null) getShizukuStatus(ctx) else ShizukuStatus.BINDER_DEAD
         _statusFlow.value = status
@@ -48,7 +44,6 @@ object ShizukuBridge {
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        permissionRequestInFlight = false
         val ctx = appContext
         val status = if (ctx != null && !isShizukuInstalled(ctx)) {
             ShizukuStatus.NOT_INSTALLED
@@ -62,7 +57,6 @@ object ShizukuBridge {
     private val permissionResultListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode != REQUEST_CODE_SHIZUKU) return@OnRequestPermissionResultListener
-            permissionRequestInFlight = false
             val ctx = appContext
             val granted = grantResult == PackageManager.PERMISSION_GRANTED
             val nextStatus = if (ctx != null) getShizukuStatus(ctx) else {
@@ -188,10 +182,6 @@ object ShizukuBridge {
         }
     }
 
-    /**
-     * Always resets permissionRequestInFlight safely on failure / cancellation / binder death
-     * so subsequent retries are never permanently blocked.
-     */
     fun requestShizukuPermission(
         context: Context? = appContext,
         requestCode: Int = REQUEST_CODE_SHIZUKU
@@ -201,12 +191,10 @@ object ShizukuBridge {
         }
         return try {
             if (!isShizukuAvailable()) {
-                permissionRequestInFlight = false
                 if (context != null) refreshStatus(context)
                 return false
             }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                permissionRequestInFlight = false
                 _statusFlow.value = ShizukuStatus.AUTHORIZED
                 onPermissionResultCallback?.invoke(true)
                 return true
@@ -214,12 +202,9 @@ object ShizukuBridge {
             if (Shizuku.shouldShowRequestPermissionRationale()) {
                 Log.d(TAG_SHIZUKU, "shouldShowRequestPermissionRationale=true, allowing retry request")
             }
-            // Allow retry even if a previous request was silently dropped by the system
-            permissionRequestInFlight = true
             Shizuku.requestPermission(requestCode)
             true
         } catch (t: Throwable) {
-            permissionRequestInFlight = false
             Log.w(TAG_SHIZUKU, "requestShizukuPermission failed", t)
             if (context != null) refreshStatus(context)
             false
@@ -229,7 +214,6 @@ object ShizukuBridge {
     fun grantWriteSecureSettingsViaShizuku(context: Context): Boolean {
         if (hasWriteSecureSettingsPermission(context)) return true
         if (!isShizukuPermissionGranted()) {
-            permissionRequestInFlight = false
             refreshStatus(context)
             return false
         }
@@ -242,7 +226,6 @@ object ShizukuBridge {
                 Manifest.permission.WRITE_SECURE_SETTINGS
             )
         )
-        permissionRequestInFlight = false
         return ok && hasWriteSecureSettingsPermission(context)
     }
 

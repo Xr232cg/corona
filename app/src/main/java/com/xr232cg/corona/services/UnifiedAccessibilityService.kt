@@ -92,7 +92,10 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private var isBiometricWindowVisible = false
     private var biometricStartedWhileLocked = false
     private var biometricCancelClicked = false
+    private var biometricGraceScheduled = false
     private var lastBiometricChangeMs = 0L
+    private var lastUnlockedTriggerElapsedMs = 0L
+    private var lastLockscreenDiagLogMs = 0L
 
     private val biometricPackages = setOf(
         "com.samsung.android.biometrics.app.setting",
@@ -100,7 +103,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         "com.samsung.android.samsungpass"
     )
     private val biometricKeywords = listOf(
-        "biometric", "authcontainer", "authdialog", "fingerprint", "face", "credential"
+        "biometric", "authcontainer", "authdialog", "fingerprint"
     )
 
     private val unlockClearRunnable = Runnable {
@@ -121,6 +124,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         }
     }
     private val biometricGraceExitRunnable = Runnable {
+        biometricGraceScheduled = false
         if (!isBiometricWindowVisible) return@Runnable
         val activeNow = isBiometricOverlayActive()
         val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
@@ -137,7 +141,6 @@ class UnifiedAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacks(biometricTimeoutRunnable)
 
         if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.UNLOCKED) {
-            // Protect active UNLOCKED animation from delayed SCANNING->NONE
             return@Runnable
         }
         if (wasLocked && !lockedNow) {
@@ -553,15 +556,11 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 triggerUnlockedAnim("ACTION_USER_PRESENT")
             },
             onScreenOff = {
-                mainHandler.removeCallbacks(biometricGraceExitRunnable)
-                mainHandler.removeCallbacks(biometricTimeoutRunnable)
-                isBiometricWindowVisible = false
-                biometricStartedWhileLocked = false
-                biometricCancelClicked = false
-                if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.SCANNING) {
-                    CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
-                }
-                android.util.Log.d("CoronaBiometric", "ACTION_SCREEN_OFF -> NONE")
+                resetBiometricState("ACTION_SCREEN_OFF")
+            },
+            onScreenOn = {
+                updateIslandVisibility()
+                logBiometricDiag("ACTION_SCREEN_ON")
             }
         ).apply {
             initInitialStates(this@UnifiedAccessibilityService)
@@ -671,14 +670,55 @@ class UnifiedAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun resetBiometricState(reason: String) {
+        mainHandler.removeCallbacks(biometricGraceExitRunnable)
+        mainHandler.removeCallbacks(biometricTimeoutRunnable)
+        mainHandler.removeCallbacks(unlockClearRunnable)
+        biometricGraceScheduled = false
+        isBiometricWindowVisible = false
+        biometricStartedWhileLocked = false
+        biometricCancelClicked = false
+        if (CoronaEventBus.unlockAnimState.value != UnlockAnimState.NONE) {
+            CoronaEventBus.updateUnlockAnimState(UnlockAnimState.NONE)
+        }
+        android.util.Log.d("CoronaBiometric", "$reason -> NONE (full reset)")
+    }
+
+    private fun compactWindowSummary(): String {
+        val list = runCatching { windows }.getOrNull().orEmpty()
+        return list.mapNotNull { w ->
+            val pkg = runCatching { w.root?.packageName?.toString().orEmpty() }.getOrDefault("")
+            val title = runCatching { w.title?.toString().orEmpty() }.getOrDefault("")
+            val cls = runCatching { w.root?.className?.toString().orEmpty() }.getOrDefault("")
+            val interesting = pkg.contains("systemui") || pkg.contains("biometric") ||
+                pkg.contains("aod") || pkg.contains("keyguard") || pkg.contains("authfw") ||
+                pkg.contains("samsungpass")
+            if (interesting) "$pkg/${cls.substringAfterLast('.')}/'$title'" else null
+        }.joinToString(", ")
+    }
+
+    private fun logBiometricDiag(tag: String) {
+        val pm = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+        val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        val vis = islandView?.visibility
+        android.util.Log.d(
+            "CoronaBiometric",
+            "$tag interactive=${pm?.isInteractive} locked=${km?.isKeyguardLocked} " +
+                "state=${CoronaEventBus.unlockAnimState.value} islandVis=$vis wins=[${compactWindowSummary()}]"
+        )
+    }
+
     private fun isBiometricOverlayActive(): Boolean {
+        val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        val lockedNow = km?.isKeyguardLocked == true
         val windowList = runCatching { windows }.getOrNull().orEmpty()
         for (w in windowList) {
             val rootPkg = runCatching { w.root?.packageName?.toString().orEmpty() }.getOrDefault("")
             val title = runCatching { w.title?.toString().orEmpty() }.getOrDefault("")
             if (rootPkg in biometricPackages) return true
             if (rootPkg == "com.android.systemui" &&
-                biometricKeywords.any { title.contains(it, ignoreCase = true) }
+                (biometricKeywords.any { title.contains(it, ignoreCase = true) } ||
+                    (lockedNow && (title.contains("lock", ignoreCase = true) && title.contains("bio", ignoreCase = true))))
             ) return true
         }
         val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
@@ -686,15 +726,24 @@ class UnifiedAccessibilityService : AccessibilityService() {
     }
 
     private fun triggerUnlockedAnim(reason: String = "unknown") {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (CoronaEventBus.unlockAnimState.value == UnlockAnimState.UNLOCKED &&
+            nowElapsed - lastUnlockedTriggerElapsedMs < 1000L
+        ) {
+            android.util.Log.d("CoronaBiometric", "triggerUnlockedAnim deduplicated reason=$reason")
+            return
+        }
+        lastUnlockedTriggerElapsedMs = nowElapsed
         isBiometricWindowVisible = false
         biometricStartedWhileLocked = false
         biometricCancelClicked = false
+        biometricGraceScheduled = false
         mainHandler.removeCallbacks(biometricGraceExitRunnable)
         mainHandler.removeCallbacks(biometricTimeoutRunnable)
         mainHandler.removeCallbacks(unlockClearRunnable)
         if (!currentConfig.islandEnabled || !currentConfig.unlockAnimEnabled) return
-        val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-        android.util.Log.d("CoronaBiometric", "triggerUnlockedAnim reason=$reason keyguardLocked=${km?.isKeyguardLocked}")
+        updateIslandVisibility()
+        logBiometricDiag("triggerUnlockedAnim($reason)")
         CoronaEventBus.updateUnlockAnimState(UnlockAnimState.UNLOCKED)
         mainHandler.postDelayed(unlockClearRunnable, 1250L)
     }
@@ -710,6 +759,9 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 baseOffsetXPx = dpToPx(cfg.offsetX)
                 params.y = dpToPx(cfg.offsetY)
 
+                if (!cfg.unlockAnimEnabled && isBiometricWindowVisible) {
+                    resetBiometricState("unlockAnimEnabled=false")
+                }
                 if (!cfg.islandEnabled) {
                     view.forceIdleAndClose()
                     view.visibility = View.GONE
@@ -848,6 +900,13 @@ class UnifiedAccessibilityService : AccessibilityService() {
                 islandView?.updateSystemRecordingFallback(active)
             }
         }
+        serviceScope.launch {
+            ShizukuBridge.statusFlow.collectLatest { status ->
+                if (status == ShizukuStatus.AUTHORIZED && currentConfig.suppressSystemHeadsUp && !didSuppressHeadsUp) {
+                    syncHeadsUpSuppression(true)
+                }
+            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -866,26 +925,41 @@ class UnifiedAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val now = SystemClock.uptimeMillis()
 
-        // Debounced biometric scan state machine
-        if (event != null && currentConfig.islandEnabled && currentConfig.unlockAnimEnabled) {
-            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && isBiometricWindowVisible) {
-                val clickText = event.text?.joinToString(" ").orEmpty()
-                if (clickText.contains("取消") || clickText.contains("cancel", ignoreCase = true)) {
-                    biometricCancelClicked = true
-                    android.util.Log.d("CoronaBiometric", "cancel button clicked: '$clickText'")
-                }
+        // Capture cancel click immediately while biometric dialog is visible
+        if (event != null && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && isBiometricWindowVisible) {
+            val clickText = event.text?.joinToString(" ").orEmpty()
+            if (clickText.contains("取消") || clickText.contains("cancel", ignoreCase = true)) {
+                biometricCancelClicked = true
+                android.util.Log.d("CoronaBiometric", "cancel button clicked: '$clickText'")
             }
+        }
 
+        if (now - lastFullscreenCheckMs < 150L) return
+        lastFullscreenCheckMs = now
+
+        // Throttled debounced biometric scan state machine
+        if (event != null && currentConfig.islandEnabled && currentConfig.unlockAnimEnabled) {
             val pkg = event.packageName?.toString().orEmpty()
             val cls = event.className?.toString().orEmpty()
-            val isEventBio = pkg in biometricPackages ||
-                (pkg == "com.android.systemui" && biometricKeywords.any { cls.contains(it, ignoreCase = true) })
-            val overlayActive = isEventBio || isBiometricOverlayActive()
             val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
             val lockedNow = km?.isKeyguardLocked == true
 
+            if (lockedNow && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                now - lastLockscreenDiagLogMs > 300L
+            ) {
+                lastLockscreenDiagLogMs = now
+                logBiometricDiag("lockscreenWin($pkg/${cls.substringAfterLast('.')})")
+            }
+
+            val isEventBio = pkg in biometricPackages ||
+                (pkg == "com.android.systemui" && biometricKeywords.any { cls.contains(it, ignoreCase = true) })
+            val overlayActive = isEventBio || isBiometricOverlayActive()
+
             if (overlayActive) {
-                mainHandler.removeCallbacks(biometricGraceExitRunnable)
+                if (biometricGraceScheduled) {
+                    mainHandler.removeCallbacks(biometricGraceExitRunnable)
+                    biometricGraceScheduled = false
+                }
                 if (!isBiometricWindowVisible && CoronaEventBus.unlockAnimState.value != UnlockAnimState.UNLOCKED) {
                     isBiometricWindowVisible = true
                     biometricStartedWhileLocked = lockedNow
@@ -900,15 +974,12 @@ class UnifiedAccessibilityService : AccessibilityService() {
                         "enter SCANNING pkg=$pkg cls=$cls locked=$lockedNow"
                     )
                 }
-            } else if (isBiometricWindowVisible && now - lastBiometricChangeMs > 180L) {
-                // Grace period 400ms to prevent focus jitter from cutting off SCANNING
-                mainHandler.removeCallbacks(biometricGraceExitRunnable)
+            } else if (isBiometricWindowVisible && now - lastBiometricChangeMs > 180L && !biometricGraceScheduled) {
+                // Schedule grace exit ONCE so continuous events cannot starve it to 15s timeout
+                biometricGraceScheduled = true
                 mainHandler.postDelayed(biometricGraceExitRunnable, 400L)
             }
         }
-
-        if (now - lastFullscreenCheckMs < 150L) return
-        lastFullscreenCheckMs = now
 
         val windowList = runCatching { windows }.getOrNull() ?: return
         val rect = Rect()

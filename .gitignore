@@ -4,6 +4,8 @@
 # Log file
 *.log
 repomix-output.md
+repomix-output_*.md
+local.properties
 
 # BlueJ files
 *.ctxt

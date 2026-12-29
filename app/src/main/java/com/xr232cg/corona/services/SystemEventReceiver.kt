@@ -25,7 +25,8 @@ class SystemEventReceiver(
     private val isFeedbackEnabled: () -> Boolean,
     private val isUnlockAnimEnabled: () -> Boolean = { true },
     private val onUserUnlocked: () -> Unit = {},
-    private val onScreenOff: () -> Unit = {}
+    private val onScreenOff: () -> Unit = {},
+    private val onScreenOn: () -> Unit = {}
 ) : BroadcastReceiver() {
 
     private var lastPowerConnected: Boolean? = null
@@ -72,6 +73,7 @@ class SystemEventReceiver(
         addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
         addAction(Intent.ACTION_USER_PRESENT)
         addAction(Intent.ACTION_SCREEN_OFF)
+        addAction(Intent.ACTION_SCREEN_ON)
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -101,6 +103,9 @@ class SystemEventReceiver(
             }
             Intent.ACTION_SCREEN_OFF -> {
                 onScreenOff()
+            }
+            Intent.ACTION_SCREEN_ON -> {
+                onScreenOn()
             }
         }
     }

@@ -4,9 +4,9 @@ PAD: ------------------------------------------------------------------------- -
 # STATUS.md — 專案進度與交接紀錄
 
 - **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
-- **目前版本**：`0.4.0-phase4a`（`versionCode = 7`）
-- **目前階段**：Phase 4A（三模組單手扇形選單：輪盤／第二層選單環／多條外圈調整環、`EdgeHandleView`、`PieMenuView`、`ActionRegistry`、`PiePauseTileService` 與 App 內四頁籤獨立編輯器已完成，`:app:assembleDebug` 編譯與打包成功）
-- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 4A）
+- **目前版本**：`0.4.1-phase3h`（`versionCode = 8`）
+- **目前階段**：Phase 3H（三星碼表走秒與暫停按鈕偵測、Quick Share 進行中 `indeterminate` 與結果自動收合、生物辨識寬限期/去重/熄屏重置/診斷補強、Shizuku 單一回呼與 IO 執行緒、UI 邊角修復已完成；保留既有 Phase 4A 單手輪盤，已通過 `assembleDebug`）
+- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3H + Phase 4A）
 
 ## 已完成項目
 - [x] Phase 1–3B.1 核心功能（動態島、媒體控制、通知與 `RemoteInput`、進行中活動解析、Priority Queue、Split Island、硬體回饋、`SpringAnimation`、智慧避讓、前相機孔安全區、模糊封面、中英雙語即時切換、Energy Ring、Edge Lighting）。
@@ -96,18 +96,25 @@ PAD: ------------------------------------------------------------------------- -
     - `MainActivity.kt`：底部導覽列新增第 4 分頁「輪盤 / Pie」。
     - `res/values/strings.xml`、`res/values-zh-rTW/strings.xml`、`docs/ARCHITECTURE.md`：補齊全部雙語字串與專案結構說明。
 
-## 驗證方式
-- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR），`:app:assembleDebug` 成功完成（`BUILD SUCCESSFUL in 1m 18s`，17 executed, 19 up-to-date）。
-- 新增之 Phase 4A 檔案**零編譯錯誤、零新增警告**；僅既有 `IslandActivity.kt` `@StringRes` 提示、`DynamicIslandView.kt` 第 2331 行 `ViewCompat.getWindowInsetsController` deprecation 提示與 AGP deprecation 警告。
+- [x] **Phase 3H（`0.4.1-phase3h`，`versionCode = 8`）**：
+  - **版本說明**：因先前已完成 `0.4.0-phase4a`（`versionCode = 7`），本輪於其上遞增為 `versionCode = 8`、`versionName = "0.4.1-phase3h"`，並完整保留 `pie/` 既有檔案未更動。
+  - **任務 1（碼表／計時器）**：`island/ActivityParser.kt` 新增 `stopwatchAnchors` 合成正計時起算基準（允許 `00:00:00` 並防 Lap 跳秒）、補齊 `notification.actions` 恢復／暫停偵測、修正 `findSafeTimerTextMatch()` 全零漏洞、限制 `FILE_COUNT_REGEX` 需具檔案／數量語境、移除死碼 `formatNonBitmapExtras()`，並在 `CoronaTimer` 補印 `actions` / `rvTexts` / `isPaused` / `elapsedSec`。
+  - **任務 2（Quick Share）**：`island/ActivityParser.kt`、`services/UnifiedNotificationListener.kt` 為進行中 Quick Share 補設 `indeterminate = true`、結束／失敗通知 `3000ms` 自動收合（依 `sbn.key` 獨立清除）、補掃 `headsUpContentView` 與 `recoverBuilder()`、收緊通用關鍵字、修正黑白名單不再被無條件繞過，並補強 `CoronaQuickShare` Log。
+  - **任務 3（生物辨識與解鎖）**：`services/SystemEventReceiver.kt` 補註冊 `ACTION_SCREEN_ON`；`services/UnifiedAccessibilityService.kt` 修復 `400ms` 寬限期餓死（改為僅排程一次）、`triggerUnlockedAnim()` `1000L` 去重、`ACTION_SCREEN_OFF` 徹底重置至 `NONE`、偵測節流至 `150ms` 之後並收緊關鍵字、關閉開關立即清除殘留狀態、補強 `CoronaBiometric` 鎖屏視窗診斷 Log；`island/DynamicIslandView.kt` 與 `island/IslandEffectViews.kt` 移除重複 `UNLOCKED` 放行與未使用 import、補印阻擋 Log、補齊 `compactUnlockAnimView` 重設與 Toast 避讓 `UNLOCK_ANIM`/`ASSISTANT_WAVE`。
+  - **任務 4（Shizuku 收斂）**：`MainActivity.kt`、`services/ShizukuBridge.kt`、`ui/FeaturesTab.kt`、`services/UnifiedAccessibilityService.kt` 移除重複的 `Shizuku.OnRequestPermissionResultListener` 與未使用的 `shizukuAvailable` / `permissionRequestInFlight`、`grantWriteSecureSettingsViaShizuku()` 改於 `Dispatchers.IO` 執行、重試／成功時清除過期 `verifyMessage`，並於 `ShizukuBridge.statusFlow` 變為 `AUTHORIZED` 時自動補觸發 Heads-up 抑制。
+  - **任務 5（UI 邊角與維護）**：`island/DynamicIslandView.kt` 回覆中保留 `notifActionsContainer`、`miniMediaTouchArea` 旗標移至 listener 後並轉交長按、對齊收合列內距為 `8dp`、`forceIdleAndClose()` 補 `onOverlayCoveringCutoutChanged(false)`、補 `secondaryPillContainer.layoutParams = lp`；`ui/FeaturesTab.kt` 補齊子控制項停用條件並將 `splitPillSide` 改為 `FilledTonalButton`；`.gitignore` 補排除 `local.properties` 與 `repomix-output_*.md`。
 
-## 下一步（實機驗證與進入 Phase 4）
-1. 在 Galaxy A56 5G 實機驗證 Phase 3E：
-   - 通知展開排版、圓角圖示、動作按鈕底圖與按壓回饋。
-   - `MediaWaveSeekBar` 兩種風格（`WAVE` / `PILL`）拖曳與播放／暫停過渡、媒體收合右側點擊暫停／播放。
-   - 動態封面取色、自選色票與膠囊外框微光描邊。
-   - 閒置點擊回彈動畫、臉部／指紋掃描與 `ACTION_USER_PRESENT` 解鎖動畫（確認不打斷通話與回覆）。
-   - 三星語音錄製 / Google Recorder 錄音紅點計時、長按膠囊叫出語音助理與 `LISTENING` / `SPEAKING` 波形切換。
-2. 確認無誤後進入 **Phase 4**：單手扇形選單核心（`EdgeHandleView`、`PieMenuView`、`ActionRegistry`、`PiePauseTileService`）。
+## 驗證方式
+- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR），`BUILD SUCCESSFUL in 1m 26s`（10 executed, 26 up-to-date），exit code 0。
+- 無新增編譯錯誤或警告；僅既有 `IslandActivity.kt` `@StringRes` 提示、`DynamicIslandView.kt` 第 2348 行 `ViewCompat.getWindowInsetsController` deprecation 提示及 AGP 9.0/10.0 deprecation 警告。
+
+## 下一步（實機驗證 Phase 3H + Phase 4A）
+1. 在 Galaxy A56 5G 實機驗證 Phase 3H：
+   - 三星碼表自動走秒、暫停／繼續切換、Lap 不跳秒（`adb logcat -s CoronaTimer`）。
+   - Quick Share 等待／傳送顯示流動進度條，完成／失敗 `3s` 自動收合，且尊重黑白名單（`adb logcat -s CoronaQuickShare`）。
+   - 生物辨識掃描與解鎖綠勾（`ACTION_SCREEN_ON` / `ACTION_SCREEN_OFF` / `ACTION_USER_PRESENT` 去重與防誤觸，`adb logcat -s CoronaBiometric`）。
+   - Shizuku 單一回呼授權流程與事後授權自動補觸發 Heads-up 抑制。
+2. 實機驗證 Phase 4A 單手扇形選單（左右把手避讓、第一層／第二層選單環、外圈滑桿鎖定、Quick Settings 暫停圖塊）。
 
 ## 已知問題 / 待辦備忘
 - Windows 開發機記憶體分頁檔偏小，若直接執行 `.\gradlew.bat assembleDebug` 發生 Kotlin daemon / Dex 記憶體不足（DOS error 1455），可加上 `--no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx768m" "-Pkotlin.compiler.execution.strategy=in-process"`。

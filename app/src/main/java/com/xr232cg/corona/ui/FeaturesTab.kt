@@ -34,7 +34,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,10 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.i18n.CoronaLocale
 import com.xr232cg.corona.services.ShizukuBridge
+import com.xr232cg.corona.services.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -69,7 +75,41 @@ fun FeaturesTab(
     onUpdateConfig: (IslandConfig) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showAppPickerDialog by remember { mutableStateOf(false) }
+    val shizukuStatus by ShizukuBridge.statusFlow.collectAsState()
+    var localWriteSecure by remember(writeSecureGranted) { mutableStateOf(writeSecureGranted) }
+    var verifyMessage by remember { mutableStateOf("") }
+
+    DisposableEffect(lifecycleOwner, context) {
+        ShizukuBridge.ensureListenersRegistered(context)
+        ShizukuBridge.setPermissionResultCallback { granted ->
+            if (granted) {
+                val ok = ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
+                localWriteSecure = ok || ShizukuBridge.hasWriteSecureSettingsPermission(context)
+                onShizukuGranted(localWriteSecure)
+                val msg = context.getString(
+                    if (localWriteSecure) R.string.features_shizuku_ok else R.string.features_shizuku_fail
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } else {
+                verifyMessage = context.getString(R.string.features_shizuku_hint_open)
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ShizukuBridge.refreshStatus(context)
+                val hasPerm = ShizukuBridge.hasWriteSecureSettingsPermission(context)
+                localWriteSecure = hasPerm
+                onShizukuGranted(hasPerm)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            ShizukuBridge.setPermissionResultCallback(null)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -96,6 +136,25 @@ fun FeaturesTab(
                     checked = config.mediaBlurBackgroundEnabled,
                     enabled = config.mediaModuleEnabled,
                     onCheckedChange = { onUpdateConfig(config.copy(mediaBlurBackgroundEnabled = it)) }
+                )
+                if (config.mediaBlurBackgroundEnabled) {
+                    ConfigSlider(
+                        label = context.getString(
+                            R.string.features_media_blur_radius,
+                            config.mediaBlurRadius.toInt()
+                        ),
+                        value = config.mediaBlurRadius,
+                        range = 0f..100f
+                    ) {
+                        onUpdateConfig(config.copy(mediaBlurRadius = it.coerceIn(0f, 100f)))
+                    }
+                }
+                ToggleRow(
+                    title = context.getString(R.string.features_media_right_tap),
+                    subtitle = context.getString(R.string.features_media_right_tap_sub),
+                    checked = config.mediaRightTapPlayPauseEnabled,
+                    enabled = config.mediaModuleEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(mediaRightTapPlayPauseEnabled = it)) }
                 )
                 ToggleRow(
                     title = context.getString(R.string.features_media_output),
@@ -428,32 +487,37 @@ fun FeaturesTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val secStatus = context.getString(
-                    if (writeSecureGranted) R.string.status_granted else R.string.status_not_granted
+                    if (localWriteSecure) R.string.status_granted else R.string.status_not_granted
                 )
-                val shizukuStatus = context.getString(
-                    if (shizukuAvailable) R.string.status_available else R.string.status_unavailable
+                val shizukuStatusText = context.getString(
+                    when (shizukuStatus) {
+                        ShizukuStatus.NOT_INSTALLED -> R.string.shizuku_status_not_installed
+                        ShizukuStatus.BINDER_DEAD -> R.string.shizuku_status_binder_dead
+                        ShizukuStatus.NOT_AUTHORIZED -> R.string.shizuku_status_not_authorized
+                        ShizukuStatus.AUTHORIZED -> R.string.shizuku_status_authorized
+                    }
                 )
                 Text(
-                    context.getString(R.string.features_advanced_status, secStatus, shizukuStatus),
+                    context.getString(R.string.features_adb_status_line, secStatus),
                     style = MaterialTheme.typography.bodySmall
                 )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        enabled = !writeSecureGranted && shizukuAvailable,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
                         onClick = {
-                            if (ShizukuBridge.isShizukuPermissionGranted()) {
-                                val granted = ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
-                                onShizukuGranted(granted)
-                                val msg = context.getString(
-                                    if (granted) R.string.features_shizuku_ok else R.string.features_shizuku_fail
-                                )
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            } else {
-                                ShizukuBridge.requestShizukuPermission()
-                            }
+                            val (ok, detail) = ShizukuBridge.verifyWriteSecureSettingsActive(context)
+                            localWriteSecure = ok
+                            onShizukuGranted(ok)
+                            val msg = context.getString(
+                                if (ok) R.string.features_verify_ok else R.string.features_verify_fail,
+                                detail
+                            )
+                            verifyMessage = msg
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
-                    ) { Text(context.getString(R.string.features_shizuku_btn)) }
+                    ) { Text(context.getString(R.string.features_verify_adb_btn)) }
 
                     OutlinedButton(
                         onClick = {
@@ -469,10 +533,75 @@ fun FeaturesTab(
                     ) { Text(context.getString(R.string.features_adb_btn)) }
                 }
 
+                Text(
+                    context.getString(R.string.features_shizuku_status_line, shizukuStatusText),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (verifyMessage.isNotBlank()) {
+                    Text(
+                        verifyMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val st = ShizukuBridge.refreshStatus(context)
+                            when (st) {
+                                ShizukuStatus.AUTHORIZED -> {
+                                    val granted = ShizukuBridge.grantWriteSecureSettingsViaShizuku(context)
+                                    localWriteSecure = granted || ShizukuBridge.hasWriteSecureSettingsPermission(context)
+                                    onShizukuGranted(localWriteSecure)
+                                    val msg = context.getString(
+                                        if (localWriteSecure) R.string.features_shizuku_ok else R.string.features_shizuku_fail
+                                    )
+                                    verifyMessage = msg
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                                ShizukuStatus.NOT_AUTHORIZED -> {
+                                    val started = ShizukuBridge.requestShizukuPermission(context)
+                                    if (!started) {
+                                        verifyMessage = context.getString(R.string.features_shizuku_hint_open)
+                                    }
+                                }
+                                else -> {
+                                    verifyMessage = context.getString(R.string.features_shizuku_hint_open)
+                                }
+                            }
+                        }
+                    ) { Text(context.getString(R.string.features_shizuku_retry_btn)) }
+
+                    OutlinedButton(
+                        onClick = {
+                            val opened = ShizukuBridge.openShizukuApp(context)
+                            if (!opened) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.shizuku_status_not_installed),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    ) { Text(context.getString(R.string.features_open_shizuku_btn)) }
+
+                    OutlinedButton(
+                        onClick = {
+                            ShizukuBridge.refreshStatus(context)
+                            val hasPerm = ShizukuBridge.hasWriteSecureSettingsPermission(context)
+                            localWriteSecure = hasPerm
+                            onShizukuGranted(hasPerm)
+                        }
+                    ) { Text(context.getString(R.string.features_refresh_status_btn)) }
+                }
+
                 ToggleRow(
                     title = context.getString(R.string.features_suppress_headsup),
                     checked = config.suppressSystemHeadsUp,
-                    enabled = writeSecureGranted,
+                    enabled = localWriteSecure,
                     onCheckedChange = { onUpdateConfig(config.copy(suppressSystemHeadsUp = it)) }
                 )
                 Text(

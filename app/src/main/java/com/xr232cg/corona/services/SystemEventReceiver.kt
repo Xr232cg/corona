@@ -24,7 +24,8 @@ import com.xr232cg.corona.core.model.SystemEventToast
 class SystemEventReceiver(
     private val isFeedbackEnabled: () -> Boolean,
     private val isUnlockAnimEnabled: () -> Boolean = { true },
-    private val onUserUnlocked: () -> Unit = {}
+    private val onUserUnlocked: () -> Unit = {},
+    private val onScreenOff: () -> Unit = {}
 ) : BroadcastReceiver() {
 
     private var lastPowerConnected: Boolean? = null
@@ -70,6 +71,7 @@ class SystemEventReceiver(
         addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
         addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
         addAction(Intent.ACTION_USER_PRESENT)
+        addAction(Intent.ACTION_SCREEN_OFF)
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -96,6 +98,9 @@ class SystemEventReceiver(
                 if (isUnlockAnimEnabled()) {
                     onUserUnlocked()
                 }
+            }
+            Intent.ACTION_SCREEN_OFF -> {
+                onScreenOff()
             }
         }
     }

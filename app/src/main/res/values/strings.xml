@@ -82,6 +82,9 @@
     <string name="features_media_enable_sub">Show album art, progress bar, and playback controls</string>
     <string name="features_media_blur">Blurred Album Art Background</string>
     <string name="features_media_blur_sub">Show blurred cover art behind expanded media controls</string>
+    <string name="features_media_blur_radius">Background Blur Radius (%1$d)</string>
+    <string name="features_media_right_tap">Tap Right Side to Play / Pause</string>
+    <string name="features_media_right_tap_sub">Tap the waveform on collapsed media pill to toggle playback</string>
     <string name="features_media_output">Show Audio Output Button</string>
     <string name="features_media_output_sub">Quickly open system media output switcher or volume</string>
 
@@ -198,4 +201,18 @@
     <string name="notif_gesture_swipe_horiz_sub">Ignored on horizontal action button bar</string>
     <string name="notif_gesture_dismiss_system">Also Clear from System Shade</string>
     <string name="notif_gesture_dismiss_system_sub">Only affects clearable notifications; off by default</string>
+
+    <string name="shizuku_status_not_installed">Not Installed</string>
+    <string name="shizuku_status_binder_dead">Service Stopped</string>
+    <string name="shizuku_status_not_authorized">Pending Auth</string>
+    <string name="shizuku_status_authorized">Authorized</string>
+    <string name="features_adb_status_line">WRITE_SECURE_SETTINGS: %1$s</string>
+    <string name="features_shizuku_status_line">Shizuku Service: %1$s</string>
+    <string name="features_verify_adb_btn">Verify ADB</string>
+    <string name="features_open_shizuku_btn">Open Shizuku</string>
+    <string name="features_refresh_status_btn">Refresh</string>
+    <string name="features_shizuku_retry_btn">Authorize via Shizuku (Retryable)</string>
+    <string name="features_verify_ok">Verified OK: %1$s</string>
+    <string name="features_verify_fail">Verification failed: %1$s</string>
+    <string name="features_shizuku_hint_open">If permission popup did not appear, open Shizuku App to check status and retry.</string>
 </resources>

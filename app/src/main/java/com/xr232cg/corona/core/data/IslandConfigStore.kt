@@ -28,6 +28,8 @@ data class IslandConfig(
     val mediaModuleEnabled: Boolean = true,
     val mediaOutputButtonEnabled: Boolean = true,
     val mediaBlurBackgroundEnabled: Boolean = true,
+    val mediaBlurRadius: Float = 48f,
+    val mediaRightTapPlayPauseEnabled: Boolean = true,
     val notificationModuleEnabled: Boolean = true,
     val notificationQuickReplyEnabled: Boolean = true,
     val ongoingActivitiesEnabled: Boolean = true,
@@ -75,6 +77,8 @@ class IslandConfigStore(private val context: Context) {
         val MEDIA_MODULE_ENABLED = booleanPreferencesKey("media_module_enabled")
         val MEDIA_OUTPUT_BUTTON_ENABLED = booleanPreferencesKey("media_output_button_enabled")
         val MEDIA_BLUR_BG_ENABLED = booleanPreferencesKey("media_blur_background_enabled")
+        val MEDIA_BLUR_RADIUS = floatPreferencesKey("media_blur_radius")
+        val MEDIA_RIGHT_TAP_PLAY_PAUSE_ENABLED = booleanPreferencesKey("media_right_tap_play_pause_enabled")
         val NOTIFICATION_MODULE_ENABLED = booleanPreferencesKey("notification_module_enabled")
         val NOTIFICATION_QUICK_REPLY_ENABLED = booleanPreferencesKey("notification_quick_reply_enabled")
         val ONGOING_ACTIVITIES_ENABLED = booleanPreferencesKey("ongoing_activities_enabled")
@@ -127,6 +131,8 @@ class IslandConfigStore(private val context: Context) {
             mediaModuleEnabled = prefs[Keys.MEDIA_MODULE_ENABLED] ?: true,
             mediaOutputButtonEnabled = prefs[Keys.MEDIA_OUTPUT_BUTTON_ENABLED] ?: true,
             mediaBlurBackgroundEnabled = prefs[Keys.MEDIA_BLUR_BG_ENABLED] ?: true,
+            mediaBlurRadius = (prefs[Keys.MEDIA_BLUR_RADIUS] ?: 48f).coerceIn(0f, 100f),
+            mediaRightTapPlayPauseEnabled = prefs[Keys.MEDIA_RIGHT_TAP_PLAY_PAUSE_ENABLED] ?: true,
             notificationModuleEnabled = prefs[Keys.NOTIFICATION_MODULE_ENABLED] ?: true,
             notificationQuickReplyEnabled = prefs[Keys.NOTIFICATION_QUICK_REPLY_ENABLED] ?: true,
             ongoingActivitiesEnabled = prefs[Keys.ONGOING_ACTIVITIES_ENABLED] ?: true,
@@ -187,6 +193,8 @@ class IslandConfigStore(private val context: Context) {
             prefs[Keys.MEDIA_MODULE_ENABLED] = config.mediaModuleEnabled
             prefs[Keys.MEDIA_OUTPUT_BUTTON_ENABLED] = config.mediaOutputButtonEnabled
             prefs[Keys.MEDIA_BLUR_BG_ENABLED] = config.mediaBlurBackgroundEnabled
+            prefs[Keys.MEDIA_BLUR_RADIUS] = config.mediaBlurRadius.coerceIn(0f, 100f)
+            prefs[Keys.MEDIA_RIGHT_TAP_PLAY_PAUSE_ENABLED] = config.mediaRightTapPlayPauseEnabled
             prefs[Keys.NOTIFICATION_MODULE_ENABLED] = config.notificationModuleEnabled
             prefs[Keys.NOTIFICATION_QUICK_REPLY_ENABLED] = config.notificationQuickReplyEnabled
             prefs[Keys.ONGOING_ACTIVITIES_ENABLED] = config.ongoingActivitiesEnabled

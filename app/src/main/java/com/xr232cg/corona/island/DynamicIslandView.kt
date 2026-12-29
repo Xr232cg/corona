@@ -120,6 +120,7 @@ class DynamicIslandView(
     private var dynamicAccentColor: Int = Color.parseColor("#0A84FF")
     private var effectiveAccentColor: Int = Color.parseColor("#0A84FF")
     private var borderFlashActive = false
+    private var appliedMediaBlurRadius: Float = -1f
 
     private var cutoutWidthPx: Int = dpToPx(36f)
     private var cutoutBottomPx: Int = dpToPx(38f)
@@ -293,10 +294,10 @@ class DynamicIslandView(
     private val miniMediaStatusView = MiniMediaStatusView(context)
     private val miniMediaTouchArea = FrameLayout(context).apply {
         setPadding(dpToPx(8f), 0, dpToPx(8f), 0)
-        isClickable = true
-        isFocusable = true
+        isClickable = currentConfig.mediaRightTapPlayPauseEnabled
+        isFocusable = currentConfig.mediaRightTapPlayPauseEnabled
         setOnClickListener {
-            if (mode == DisplayMode.MEDIA_COLLAPSED) {
+            if (currentConfig.mediaRightTapPlayPauseEnabled && mode == DisplayMode.MEDIA_COLLAPSED) {
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 CoronaEventBus.mediaControlDelegate?.togglePlayPause()
             } else {
@@ -1023,7 +1024,7 @@ class DynamicIslandView(
             )
         }
         val rightWing = FrameLayout(context).apply {
-            val animSize = dpToPx(20f)
+            val animSize = dpToPx(22f)
             addView(
                 compactUnlockAnimView,
                 FrameLayout.LayoutParams(animSize, animSize, Gravity.END or Gravity.CENTER_VERTICAL)
@@ -1132,6 +1133,8 @@ class DynamicIslandView(
         val prevOngoing = currentConfig.ongoingActivitiesEnabled
         val prevMedia = currentConfig.mediaModuleEnabled
         val prevBlur = currentConfig.mediaBlurBackgroundEnabled
+        val prevBlurRadius = currentConfig.mediaBlurRadius
+        val prevRightTap = currentConfig.mediaRightTapPlayPauseEnabled
         val prevOutputBtn = currentConfig.mediaOutputButtonEnabled
         val prevLang = currentConfig.appLanguage
         val prevAccentMode = currentConfig.accentColorMode
@@ -1193,8 +1196,12 @@ class DynamicIslandView(
         if (prevOutputBtn != config.mediaOutputButtonEnabled) {
             audioOutputBtn.visibility = if (config.mediaOutputButtonEnabled) VISIBLE else INVISIBLE
         }
-        if (prevBlur != config.mediaBlurBackgroundEnabled) {
+        if (prevBlur != config.mediaBlurBackgroundEnabled || prevBlurRadius != config.mediaBlurRadius) {
             updateMediaBlurBackground()
+        }
+        if (prevRightTap != config.mediaRightTapPlayPauseEnabled) {
+            miniMediaTouchArea.isClickable = config.mediaRightTapPlayPauseEnabled
+            miniMediaTouchArea.isFocusable = config.mediaRightTapPlayPauseEnabled
         }
 
         if (!config.notificationModuleEnabled && mode == DisplayMode.NOTIFICATION) {
@@ -1302,15 +1309,14 @@ class DynamicIslandView(
     }
 
     fun updateUnlockAnimState(state: UnlockAnimState) {
-        if (unlockAnimState == state) return
+        val isReTriggerUnlocked = state == UnlockAnimState.UNLOCKED
+        if (unlockAnimState == state && !isReTriggerUnlocked) return
         if (!currentConfig.unlockAnimEnabled && state != UnlockAnimState.NONE) return
         // Do not interrupt active call, reply input, or notification popup
         val hasActiveCall = ongoingActivities.any { it.type == ActivityType.CALL }
         if (state != UnlockAnimState.NONE && (isReplying || hasActiveCall || mode == DisplayMode.NOTIFICATION)) return
 
         unlockAnimState = state
-        unlockAnimView.setState(state)
-        compactUnlockAnimView.setState(state)
         when (state) {
             UnlockAnimState.SCANNING -> {
                 val label = localizedContext.getString(R.string.unlock_scanning)
@@ -1319,6 +1325,10 @@ class DynamicIslandView(
                 compactUnlockLabelView.text = label
                 compactUnlockLabelView.setTextColor(Color.parseColor("#B8E6FF"))
                 transitionTo(DisplayMode.UNLOCK_ANIM)
+                unlockAnimView.visibility = VISIBLE
+                compactUnlockAnimView.visibility = VISIBLE
+                unlockAnimView.setState(state)
+                compactUnlockAnimView.setState(state)
             }
             UnlockAnimState.UNLOCKED -> {
                 val label = localizedContext.getString(R.string.unlock_unlocked)
@@ -1327,8 +1337,14 @@ class DynamicIslandView(
                 compactUnlockLabelView.text = label
                 compactUnlockLabelView.setTextColor(Color.parseColor("#34C759"))
                 transitionTo(DisplayMode.UNLOCK_ANIM)
+                unlockAnimView.visibility = VISIBLE
+                compactUnlockAnimView.visibility = VISIBLE
+                unlockAnimView.setState(state)
+                compactUnlockAnimView.setState(state)
             }
             UnlockAnimState.NONE -> {
+                unlockAnimView.setState(state)
+                compactUnlockAnimView.setState(state)
                 if (mode == DisplayMode.UNLOCK_ANIM) {
                     reconcileQueueAndDisplay(forceTransition = true)
                 }
@@ -2143,6 +2159,17 @@ class DynamicIslandView(
             currentConfig.mediaBlurBackgroundEnabled &&
             mediaState.albumArt != null
         if (showBlur) {
+            val radius = currentConfig.mediaBlurRadius.coerceIn(0f, 100f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && appliedMediaBlurRadius != radius) {
+                appliedMediaBlurRadius = radius
+                if (radius <= 1f) {
+                    mediaBgImageView.setRenderEffect(null)
+                } else {
+                    mediaBgImageView.setRenderEffect(
+                        RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+                    )
+                }
+            }
             mediaBgImageView.setImageBitmap(mediaState.albumArt)
             mediaBgImageView.visibility = VISIBLE
             mediaBgScrimView.visibility = VISIBLE

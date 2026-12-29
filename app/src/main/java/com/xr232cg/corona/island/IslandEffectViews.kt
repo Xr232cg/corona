@@ -78,8 +78,8 @@ class UnlockAnimView(context: Context) : View(context) {
     }
 
     private val unlockAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 420L
-        interpolator = OvershootInterpolator(1.3f)
+        duration = 650L
+        interpolator = LinearInterpolator()
         addUpdateListener {
             unlockProgress = it.animatedValue as Float
             invalidate()
@@ -87,7 +87,8 @@ class UnlockAnimView(context: Context) : View(context) {
     }
 
     fun setState(nextState: UnlockAnimState) {
-        if (state == nextState) return
+        val enteringUnlocked = nextState == UnlockAnimState.UNLOCKED
+        if (state == nextState && !enteringUnlocked) return
         state = nextState
         refreshAnimScale()
         scanAnimator.cancel()
@@ -100,9 +101,13 @@ class UnlockAnimView(context: Context) : View(context) {
                 }
             }
             UnlockAnimState.UNLOCKED -> {
-                if (cachedAnimScale > 0f && isAttachedToWindow && visibility == VISIBLE) {
+                if (cachedAnimScale > 0f) {
                     unlockProgress = 0f
-                    unlockAnimator.start()
+                    if (isAttachedToWindow && visibility == VISIBLE) {
+                        unlockAnimator.start()
+                    } else {
+                        unlockProgress = 1f
+                    }
                 } else {
                     unlockProgress = 1f
                 }
@@ -125,8 +130,19 @@ class UnlockAnimView(context: Context) : View(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         refreshAnimScale()
-        if (state == UnlockAnimState.SCANNING && cachedAnimScale > 0f && !scanAnimator.isStarted) {
-            scanAnimator.start()
+        when (state) {
+            UnlockAnimState.SCANNING -> {
+                if (cachedAnimScale > 0f && !scanAnimator.isStarted) scanAnimator.start()
+            }
+            UnlockAnimState.UNLOCKED -> {
+                if (cachedAnimScale <= 0f) {
+                    unlockProgress = 1f
+                    invalidate()
+                } else if (unlockProgress < 1f && !unlockAnimator.isStarted) {
+                    unlockAnimator.start()
+                }
+            }
+            UnlockAnimState.NONE -> Unit
         }
     }
 
@@ -141,8 +157,23 @@ class UnlockAnimView(context: Context) : View(context) {
         if (visibility != VISIBLE) {
             scanAnimator.cancel()
             unlockAnimator.cancel()
-        } else if (state == UnlockAnimState.SCANNING && cachedAnimScale > 0f && !scanAnimator.isStarted) {
-            scanAnimator.start()
+        } else {
+            refreshAnimScale()
+            when (state) {
+                UnlockAnimState.SCANNING -> {
+                    if (cachedAnimScale > 0f && !scanAnimator.isStarted) scanAnimator.start()
+                }
+                UnlockAnimState.UNLOCKED -> {
+                    if (cachedAnimScale <= 0f) {
+                        unlockProgress = 1f
+                        invalidate()
+                    } else if (unlockProgress < 1f && !unlockAnimator.isStarted) {
+                        unlockProgress = 0f
+                        unlockAnimator.start()
+                    }
+                }
+                UnlockAnimState.NONE -> Unit
+            }
         }
     }
 
@@ -203,13 +234,20 @@ class UnlockAnimView(context: Context) : View(context) {
                 canvas.drawArc(shackleRect, 180f, 180f, false, lockPaint)
             }
             UnlockAnimState.UNLOCKED -> {
-                val p = unlockProgress.coerceIn(0f, 1.25f)
-                val circleR = r * 0.92f * min(p, 1.08f)
-                circleFillPaint.alpha = 255
+                // Stage 1 (0.0..0.35): emerald circle expands with subtle overshoot
+                val stage1 = (unlockProgress / 0.35f).coerceIn(0f, 1f)
+                val bounceScale = if (stage1 < 1f) {
+                    0.3f + 0.78f * stage1
+                } else {
+                    val settle = ((unlockProgress - 0.35f) / 0.2f).coerceIn(0f, 1f)
+                    1.08f - 0.08f * settle
+                }
+                val circleR = r * 0.94f * bounceScale
+                circleFillPaint.alpha = (180 + (75 * stage1).toInt()).coerceIn(180, 255)
                 canvas.drawCircle(cx, cy, circleR, circleFillPaint)
 
-                // Checkmark drawn progressively
-                val checkP = ((unlockProgress - 0.12f) / 0.65f).coerceIn(0f, 1f)
+                // Stage 2 (0.35..1.0): crisp white checkmark path drawn progressively
+                val checkP = ((unlockProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
                 if (checkP > 0f) {
                     val x1 = cx - r * 0.40f
                     val y1 = cy + r * 0.02f

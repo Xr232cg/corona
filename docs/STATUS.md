@@ -4,9 +4,9 @@ PAD: ------------------------------------------------------------------------- -
 # STATUS.md — 專案進度與交接紀錄
 
 - **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
-- **目前版本**：`0.3.6-phase3f`（`versionCode = 5`）
-- **目前階段**：Phase 3F（三模式媒體輸出面板、App 通知黑白名單與系統通知修復、回覆鍵盤重試機制、計時器時基修正與 Quick Share 進度、通知互動手勢、精簡系統事件膠囊、0.3.5-phase3e 瑕疵修復已完成；待釋放記憶體後執行 `assembleDebug` 驗證）
-- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3F）
+- **目前版本**：`0.3.7-phase3g`（`versionCode = 6`）
+- **目前階段**：Phase 3G（Shizuku 授權生命週期重構與 ADB 雙軌驗證、媒體右側點擊開關與模糊程度滑桿、計時器過濾 `DateTimeView`/`TextClock` 系統時間、Quick Share 優先放行與四層進度解析、生物辨識防抖狀態機與解鎖綠勾修復已完成，`:app:assembleDebug` 編譯與打包成功）
+- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3G）
 
 ## 已完成項目
 - [x] Phase 1–3B.1 核心功能（動態島、媒體控制、通知與 `RemoteInput`、進行中活動解析、Priority Queue、Split Island、硬體回饋、`SpringAnimation`、智慧避讓、前相機孔安全區、模糊封面、中英雙語即時切換、Energy Ring、Edge Lighting）。
@@ -65,11 +65,24 @@ PAD: ------------------------------------------------------------------------- -
       - 通知展開互動手勢獨立開關（`notifTapAnywhereToClose`、`notifTapCloseScope`、`notifSwipeUpCollapse`、`notifSwipeHorizontalDismiss` + 水平按鈕列觸控仲裁、`notifSwipeDismissFromSystem` + `isClearable` 檢查）。
       - 新增精簡三欄式 `compactToastRow` 與 `compactUnlockRow`（`compactSystemEventsEnabled`）。
       - `updateUnlockAnimState()` 排除 `DisplayMode.NOTIFICATION`；`bindMediaViews()` 無封面時重設 `dynamicAccentColor = #0A84FF`。
-    - `ui/FeaturesTab.kt`、`ui/AppearanceTab.kt`、`res/values/strings.xml`、`res/values-zh-rTW/strings.xml`：新增媒體輸出模式、App 通知過濾（含搜尋／系統 App 勾選 Dialog）、通知互動手勢與精簡系統事件膠囊設定。
+    - `ui/FeaturesTab.kt`、`ui/AppearanceTab.kt`、`res/values/strings.xml`、`res/values-zh-rTW/strings.xml`：新增媒體輸出模式、App 通知過濾（含搜尋／系統 App 勾選 Dialog，使用 `PackageManager.GET_META_DATA`）、通知互動手勢與精簡系統事件膠囊設定。
     - `docs/ARCHITECTURE.md`：補列 `OutputSwitcherActivity.kt`。
 
+- [x] **Phase 3G（`0.3.7-phase3g`，`versionCode = 6`）**：
+  - `app/build.gradle.kts`：更新 `versionCode = 6`、`versionName = "0.3.7-phase3g"`。
+  - `services/ShizukuBridge.kt`：拆清 `WRITE_SECURE_SETTINGS`（新增零副作用主動寫回測試 `verifyWriteSecureSettingsActive()`）與 `ShizukuStatus`（`NOT_INSTALLED` / `BINDER_DEAD` / `NOT_AUTHORIZED` / `AUTHORIZED` + `statusFlow`）；統一管理 Binder / 權限監聽並於各種結果與例外確實重設請求旗標，支援隨時重試授權與 `openShizukuApp()`。
+  - `core/data/IslandConfigStore.kt`：新增 `mediaRightTapPlayPauseEnabled`（預設 `true`）與 `mediaBlurRadius`（預設 `48f`，範圍 `0..100`）。
+  - `island/ActivityParser.kt`：於 `collectViews()` 明確跳過 `DateTimeView`、`TextClock` 與資源 ID 為 `time`/`header_time`/`when` 之 `TextView`；嚴格限制僅 `EXTRA_SHOW_CHRONOMETER == true` 時才採用 `notification.when`；`Chronometer.base` 嚴格使用 `elapsedRealtime` 時基；文字正則優先匹配 `HH:MM:SS` 並排除目前系統時刻與時刻語境；補齊 Quick Share 多套件（`sharelive`、`aware.service`、`allshare.service.fileshare`、`gms`）與四層進度回退（Extras / 文字 `%`·容量比·檔案數 / `ProgressBar` / 標題回退 `#0A84FF`）及 `CoronaQuickShare`、`CoronaTimer` 詳細 Log。
+  - `services/UnifiedNotificationListener.kt`：將 Quick Share / 進度條 / 關鍵活動前置放行於 `IMPORTANCE_DEFAULT`、`FLAG_ONLY_ALERT_ONCE`、黑名單與 `(title, text)` 去重之前，確保進度更新即時 `upsertActivity()`。
+  - `res/xml/accessibility_service_config.xml`、`services/SystemEventReceiver.kt`、`services/UnifiedAccessibilityService.kt`：啟用 `typeWindowStateChanged|typeWindowsChanged|typeViewClicked` 與 `canRetrieveWindowContent="true"`；監聽 `ACTION_SCREEN_OFF`；建立生物辨識防抖狀態機（`15s` 逾時、`400ms` 寬限期、鎖屏僅認 `ACTION_USER_PRESENT`/解鎖轉換、App 內偵測取消點擊不誤播綠勾、保護 `UNLOCKED` 停留 `1250ms`）與 `CoronaBiometric` Log。
+  - `island/IslandEffectViews.kt`：`UnlockAnimView` 重構 `650ms` 兩段式 `UNLOCKED` 動畫（先取消並歸零 `progress`，`0..0.35` 翠綠圓底微彈、`0.35..1.0` 白色打勾），關閉動畫時直接繪製完整綠勾。
+  - `island/DynamicIslandView.kt`：支援 `mediaRightTapPlayPauseEnabled` 切換與 `mediaBlurRadius` 即時模糊（`<= 1f` 設為 `null`）；確保 `compactUnlockRow` 清楚顯示 `22dp × 22dp` `UnlockAnimView` 綠勾；`updateUnlockAnimState()` 允許重新觸發 `UNLOCKED`。
+  - `ui/FeaturesTab.kt`、`res/values/strings.xml`、`res/values-zh-rTW/strings.xml`：新增雙列權限狀態（驗證 ADB 權限 / 透過 Shizuku 授權可重試 / 開啟 Shizuku / 重新整理狀態）、收合右側點擊播放開關與封面模糊程度滑桿。
+
 ## 驗證方式
-- 嘗試執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx768m" "-Pkotlin.compiler.execution.strategy=in-process"`（及 `-Xmx512m -XX:+UseSerialGC`），但本機 Windows 系統虛擬記憶體／分頁檔目前空間不足（`DOS error 1455` / `Could not reserve enough space for object heap`），Gradle Daemon 無法啟動。程式碼已全部寫入完成，請於釋放系統記憶體後重新執行上述指令確認 `BUILD SUCCESSFUL`。
+- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR，避開 OpenJDK 25 C2 JIT 原生記憶體尖峰），`:app:assembleDebug` 成功完成（`BUILD SUCCESSFUL in 1m 36s`，已產出 APK）。
+- 警告：僅既有 `IslandActivity.kt` 之 `@StringRes` annotation target 提示、`DynamicIslandView.kt` 第 2331 行 `ViewCompat.getWindowInsetsController` deprecation 提示，以及既有 AGP 9.0/10.0 deprecation 警告。
+- 備註：Build 完成後 Gradle 在釋放前一次中斷殘留的 `.gradle` lock 時顯示 `Could not stop all services`，不影響 APK 產出；下次編譯前可先關閉殘留 Java 程序或正常執行即可。
 
 ## 下一步（實機驗證與進入 Phase 4）
 1. 在 Galaxy A56 5G 實機驗證 Phase 3E：

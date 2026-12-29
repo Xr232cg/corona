@@ -13,12 +13,15 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.TextClock
 import android.widget.TextView
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.model.ActivityType
 import com.xr232cg.corona.core.model.IslandAction
 import com.xr232cg.corona.core.model.IslandActivity
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -27,6 +30,7 @@ object ActivityParser {
 
     private const val TAG_TIMER = "CoronaTimer"
     private const val TAG_CALL = "CoronaCall"
+    private const val TAG_QUICK_SHARE = "CoronaQuickShare"
 
     private val CLOCK_PACKAGES = setOf(
         "com.sec.android.app.clockpackage",
@@ -56,12 +60,18 @@ object ActivityParser {
     )
 
     private val QUICK_SHARE_PACKAGES = setOf(
-        "com.samsung.android.app.sharelive"
+        "com.samsung.android.app.sharelive",
+        "com.samsung.android.aware.service",
+        "com.samsung.android.allshare.service.fileshare"
     )
 
     private val QUICK_SHARE_KEYWORDS = listOf(
-        "quick share", "快速分享", "nearby share", "傳輸中", "傳送中", "接收中"
+        "quick_share", "quick share", "快速分享", "nearby share", "nearby",
+        "鄰近分享", "傳輸中", "傳送中", "接收中", "正在傳送", "正在接收",
+        "sending", "receiving"
     )
+
+    private val SKIPPED_TIME_RES_NAMES = setOf("time", "header_time", "when")
 
     private val CALL_KEYWORDS = listOf(
         "通話中", "來電", "ongoing call", "calling", "in call",
@@ -79,7 +89,20 @@ object ActivityParser {
         "鬧鐘", "alarm", "響起", "結束", "ends", "until", "am", "pm", "上午", "下午"
     )
     private val TIME_REGEX = Regex("""\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b""")
+    private val HMS_REGEX = Regex("""\b(\d{1,2}):(\d{2}):(\d{2})\b""")
     private val PERCENT_REGEX = Regex("""\b(\d{1,3})\s*%""")
+    private val FILE_COUNT_REGEX = Regex("""\b(\d{1,4})\s*/\s*(\d{1,4})\b""")
+    private val SIZE_RATIO_REGEX = Regex(
+        """(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)\s*/\s*(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private data class ProgressTriple(
+        val progress: Int,
+        val max: Int,
+        val indeterminate: Boolean,
+        val source: String
+    )
 
     private data class TimerParseResult(
         val targetEpochMs: Long = 0L,
@@ -100,6 +123,22 @@ object ActivityParser {
         val label: String,
         val rv: android.widget.RemoteViews
     )
+
+    fun isQuickShareCandidate(
+        pkg: String,
+        channelId: String,
+        title: String,
+        text: String,
+        subText: String
+    ): Boolean {
+        if (pkg in QUICK_SHARE_PACKAGES) return true
+        val combinedLower = "$channelId $title $text $subText".lowercase(Locale.ROOT)
+        if (pkg == "com.google.android.gms") {
+            return QUICK_SHARE_KEYWORDS.any { combinedLower.contains(it) } ||
+                combinedLower.contains("share")
+        }
+        return QUICK_SHARE_KEYWORDS.any { combinedLower.contains(it) }
+    }
 
     fun isScreenshotCandidate(sbn: StatusBarNotification, title: String, text: String): Boolean {
         val flags = sbn.notification?.flags ?: 0
@@ -174,9 +213,11 @@ object ActivityParser {
         if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return ParseWithActionsResult(null, emptyList())
 
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val normalText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val text = bigText.ifEmpty { normalText }
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val infoText = extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.trim().orEmpty()
         val pkg = sbn.packageName.orEmpty()
 
         val actions = extractActions(context, notification, pkg)
@@ -193,22 +234,37 @@ object ActivityParser {
         } else ""
         val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
 
+        val isQuickSharePkgOrText = isQuickShareCandidate(pkg, channelId, title, text, subText)
         var progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         var progress = extras.getInt(Notification.EXTRA_PROGRESS, -1)
-        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        var indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        var progressSource = if (progressMax > 0 || indeterminate) "EXTRAS" else "NONE"
 
         if (progressMax <= 0 && !indeterminate) {
-            val pctMatch = PERCENT_REGEX.find("$title $text $subText")?.groupValues?.getOrNull(1)?.toIntOrNull()
-            if (pctMatch != null && pctMatch in 0..100) {
-                val combinedLower = "$channelId $title $text $subText".lowercase(Locale.ROOT)
-                val looksLikeTransfer = pkg in QUICK_SHARE_PACKAGES ||
-                    QUICK_SHARE_KEYWORDS.any { combinedLower.contains(it) } ||
-                    combinedLower.contains("download") || combinedLower.contains("下載")
-                if (looksLikeTransfer) {
-                    progress = pctMatch
-                    progressMax = 100
-                }
+            val textProgress = parseProgressFromText("$title $text $subText $infoText")
+            if (textProgress != null) {
+                progress = textProgress.progress
+                progressMax = textProgress.max
+                indeterminate = textProgress.indeterminate
+                progressSource = textProgress.source
             }
+        }
+        if (progressMax <= 0 && !indeterminate && isQuickSharePkgOrText) {
+            val rvProgress = parseProgressFromRemoteViews(context, notification, pkg)
+            if (rvProgress != null) {
+                progress = rvProgress.progress
+                progressMax = rvProgress.max
+                indeterminate = rvProgress.indeterminate
+                progressSource = rvProgress.source
+            }
+        }
+
+        if (isQuickSharePkgOrText) {
+            Log.d(
+                TAG_QUICK_SHARE,
+                "pkg=$pkg ch=$channelId flags=$flags prog=$progress/$progressMax indet=$indeterminate " +
+                    "src=$progressSource title='$title' text='$text' sub='$subText'"
+            )
         }
 
         val isOngoingOrFgs = (flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
@@ -270,13 +326,23 @@ object ActivityParser {
             indeterminate = indeterminate
         )
 
-        val titleResId = if (title.isEmpty()) ActivityType.defaultTitleRes(type) else 0
+        val resolvedTitle = when {
+            title.isNotBlank() -> title
+            isQuickSharePkgOrText -> subText.ifBlank { bigText.ifBlank { "Quick Share" } }
+            else -> title
+        }
+        val titleResId = if (resolvedTitle.isEmpty()) ActivityType.defaultTitleRes(type) else 0
+        val accentColor = if (isQuickSharePkgOrText && type == ActivityType.DOWNLOAD) {
+            android.graphics.Color.parseColor("#0A84FF")
+        } else {
+            ActivityType.defaultAccentColor(type)
+        }
 
         val activity = IslandActivity(
             key = sbn.key,
             packageName = pkg,
             type = type,
-            title = title,
+            title = resolvedTitle,
             titleResId = titleResId,
             subtitle = text.ifEmpty { subText },
             badgeText = badgeText,
@@ -289,7 +355,7 @@ object ActivityParser {
             isCountDown = timerResult.isCountDown,
             isPaused = timerResult.isPaused,
             displayTimeText = timerResult.displayTimeText,
-            accentColor = ActivityType.defaultAccentColor(type),
+            accentColor = accentColor,
             contentIntent = notification.contentIntent,
             actions = actions,
             updatedAt = System.currentTimeMillis()
@@ -370,9 +436,8 @@ object ActivityParser {
         }
 
         // 5. Quick Share / 下載 / 傳輸進度
-        val isQuickShare = pkg in QUICK_SHARE_PACKAGES ||
-            QUICK_SHARE_KEYWORDS.any { combinedLower.contains(it) }
-        if (hasProgress || (isOngoingOrFgs && isQuickShare)) {
+        val isQuickShare = isQuickShareCandidate(pkg, channelId, title, text, subText)
+        if (hasProgress || (isOngoingOrFgs && isQuickShare) || (isQuickShare && progressMax > 0)) {
             return ActivityType.DOWNLOAD
         }
 
@@ -406,24 +471,24 @@ object ActivityParser {
             )
 
         val whenMatchesPostTime = notification.`when` > 0L && postTime > 0L &&
-            abs(notification.`when` - postTime) < 5000L
-        val whenIsFuture = notification.`when` > now + 1000L
+            abs(notification.`when` - postTime) <= 1500L
 
         var targetEpochMs = 0L
         var source = "REJECTED"
         var rawChronoBase = 0L
         var skippedTextClocks = 0
 
-        if (usesChronometer && notification.`when` > 0L && !whenMatchesPostTime) {
-            if (!isCountDownExtra || whenIsFuture) {
+        // Standard Extras only when EXTRA_SHOW_CHRONOMETER == true
+        if (usesChronometer && notification.`when` > 0L) {
+            if (isCountDownExtra) {
+                if (notification.`when` > now - 60_000L && !whenMatchesPostTime) {
+                    targetEpochMs = notification.`when`
+                    source = "EXTRAS_CHRONO"
+                }
+            } else {
                 targetEpochMs = notification.`when`
                 source = "EXTRAS_CHRONO"
             }
-        } else if (isClockPkg && inferredCountDown && !isAlarmCategory && usesChronometer &&
-            whenIsFuture && !whenMatchesPostTime
-        ) {
-            targetEpochMs = notification.`when`
-            source = "WHEN_FALLBACK"
         }
 
         var isCountDown = inferredCountDown
@@ -460,21 +525,12 @@ object ActivityParser {
             }
         }
 
-        // 通話 / 錄音類型僅在明確具備 Chronometer 或非建立時間戳的合理時間才用 when 作正計時
-        if ((type == ActivityType.CALL || type == ActivityType.RECORDING) &&
-            targetEpochMs == 0L && usesChronometer && notification.`when` > 0L && !whenMatchesPostTime
-        ) {
-            targetEpochMs = notification.`when`
-            isCountDown = false
-            source = "WHEN_FALLBACK"
-        }
-
         val isClockTimeGuarded = isAlarmCategory ||
             CLOCK_TIME_GUARD_KEYWORDS.any { combined.contains(it) }
 
-        if (displayTimeText.isBlank() && !isClockTimeGuarded && (targetEpochMs == 0L || whenMatchesPostTime || isPaused)) {
-            val match = TIME_REGEX.find("$title $text $subText")
-            if (match != null && match.value != "00:00") {
+        if (displayTimeText.isBlank() && !isClockTimeGuarded && (targetEpochMs == 0L || isPaused)) {
+            val match = findSafeTimerTextMatch("$title $text $subText", isPaused)
+            if (match != null) {
                 val parsedMs = parseMatchedDurationMs(match)
                 displayTimeText = match.value
                 source = "RV_TEXT"
@@ -484,7 +540,7 @@ object ActivityParser {
             }
         }
 
-        // 倒數超時防呆：clamp 至 0L 並顯示 00:00
+        // 倒數超時防呆：clamp 至 now 並顯示 00:00
         if (isCountDown && targetEpochMs > 0L && targetEpochMs <= now) {
             targetEpochMs = now
             displayTimeText = "00:00"
@@ -492,13 +548,17 @@ object ActivityParser {
 
         if (isClockPkg) {
             val elapsedNow = SystemClock.elapsedRealtime()
-            val remainingMs = if (targetEpochMs > 0L && isCountDown) (targetEpochMs - now).coerceAtLeast(0L) else 0L
+            val remainingSec = if (targetEpochMs > 0L && isCountDown) {
+                ((targetEpochMs - now).coerceAtLeast(0L) / 1000L)
+            } else {
+                0L
+            }
             Log.d(
                 TAG_TIMER,
-                "pkg=$pkg source=$source nowEpoch=$now elapsedNow=$elapsedNow postTime=$postTime " +
-                    "notifWhen=${notification.`when`} showChrono=$usesChronometer countDown=$isCountDown " +
-                    "rawChronoBase=$rawChronoBase computedTargetEpoch=$targetEpochMs computedRemainingMs=$remainingMs " +
-                    "skippedTextClocks=$skippedTextClocks paused=$isPaused disp='$displayTimeText' title='$title' text='$text'"
+                "pkg=$pkg ch=$channelId source=$source showChrono=$usesChronometer isCountDown=$isCountDown " +
+                    "postTime=$postTime notifWhen=${notification.`when`} nowEpoch=$now elapsedNow=$elapsedNow " +
+                    "rawChronoBase=$rawChronoBase targetEpoch=$targetEpochMs remainingSec=$remainingSec " +
+                    "skippedClockNodes=$skippedTextClocks paused=$isPaused disp='$displayTimeText'"
             )
         }
 
@@ -572,12 +632,13 @@ object ActivityParser {
                 val hiddenTexts = mutableListOf<String>()
                 val rvButtonLabels = mutableListOf<String>()
                 val skippedCount = intArrayOf(0)
-                collectViews(inflated, chronos, visibleTexts, hiddenTexts, rvButtonLabels, skippedCount)
+                val nodeLogs = mutableListOf<String>()
+                collectViews(inflated, chronos, visibleTexts, hiddenTexts, rvButtonLabels, skippedCount, nodeLogs)
                 val skippedTextClocks = skippedCount[0]
 
                 Log.d(
                     TAG_TIMER,
-                    "RV[${candidate.label}] inflated: chronos=${chronos.size} visibleTexts=$visibleTexts hiddenTexts=$hiddenTexts skippedTextClocks=$skippedTextClocks"
+                    "RV[${candidate.label}] nodes=$nodeLogs skippedClockNodes=$skippedTextClocks"
                 )
                 if (logActions && rvButtonLabels.isNotEmpty()) {
                     Log.d(TAG_TIMER, "RV[${candidate.label}] buttons=$rvButtonLabels")
@@ -586,8 +647,7 @@ object ActivityParser {
                 val now = System.currentTimeMillis()
                 val elapsedNow = SystemClock.elapsedRealtime()
                 val hasPositiveTimeText = visibleTexts.any { t ->
-                    val m = TIME_REGEX.find(t)
-                    m != null && m.value != "00:00"
+                    findSafeTimerTextMatch(t, isPaused = false) != null
                 }
 
                 // 優先掃描所有 Chronometer，不提早中斷，偏好 VISIBLE 且有效的正數時間
@@ -603,40 +663,35 @@ object ActivityParser {
                     val diffMs = baseElapsed - elapsedNow
                     val epochMs = now + diffMs
                     val textStr = c.text?.toString().orEmpty()
-                    Log.d(
-                        TAG_TIMER,
-                        "RV[${candidate.label}] Chrono: visible=$isVisible base=$baseElapsed elapsedNow=$elapsedNow " +
-                            "countDown=$countDown diffMs=$diffMs text='$textStr'"
-                    )
                     if (!isVisible) continue
+                    if (baseElapsed <= 0L) continue
+                    if (countDown && diffMs <= -60_000L) continue
                     if (textStr == "00:00" && hasPositiveTimeText) continue
-                    if (baseElapsed > 0L && (!countDown || epochMs > now)) {
-                        val candidateRes = TimerParseResult(
-                            targetEpochMs = epochMs,
-                            isCountDown = countDown,
-                            isPaused = false,
-                            displayTimeText = if (textStr == "00:00") "" else textStr,
-                            source = "RV_CHRONO",
-                            rawChronoBase = baseElapsed,
-                            skippedTextClocks = skippedTextClocks
-                        )
-                        if (textStr != "00:00") {
-                            return@runCatching candidateRes
-                        }
-                        if (bestChrono == null) {
-                            bestChrono = candidateRes
-                        }
+                    val candidateRes = TimerParseResult(
+                        targetEpochMs = epochMs,
+                        isCountDown = countDown,
+                        isPaused = false,
+                        displayTimeText = if (textStr == "00:00") "" else textStr,
+                        source = "RV_CHRONO",
+                        rawChronoBase = baseElapsed,
+                        skippedTextClocks = skippedTextClocks
+                    )
+                    if (textStr != "00:00") {
+                        return@runCatching candidateRes
+                    }
+                    if (bestChrono == null) {
+                        bestChrono = candidateRes
                     }
                 }
                 if (bestChrono != null) return@runCatching bestChrono
 
-                // 次之掃描可見 TextView 中的時間格式（已跳過 TextClock）
+                // 次之掃描可見 TextView 中的時間格式（已跳過 TextClock / DateTimeView / time resId）
                 val joinedLower = visibleTexts.joinToString(" ").lowercase(Locale.ROOT)
                 val paused = PAUSED_KEYWORDS.any { joinedLower.contains(it) }
                 val guarded = isClockTimeGuarded || CLOCK_TIME_GUARD_KEYWORDS.any { joinedLower.contains(it) }
                 for (t in visibleTexts) {
-                    val match = TIME_REGEX.find(t)
-                    if (match != null && match.value != "00:00") {
+                    val match = findSafeTimerTextMatch(t, isPaused = paused)
+                    if (match != null) {
                         val parsedMs = parseMatchedDurationMs(match)
                         val target = if (!guarded && !paused && defaultCountDown && parsedMs > 0L) {
                             now + parsedMs
@@ -673,18 +728,126 @@ object ActivityParser {
         return bestTextCandidate
     }
 
+    private fun findSafeTimerTextMatch(input: String, isPaused: Boolean): MatchResult? {
+        if (input.isBlank()) return null
+        val lower = input.lowercase(Locale.ROOT)
+        // Prefer HH:MM:SS
+        HMS_REGEX.find(input)?.let { hms ->
+            if (hms.value != "00:00:00") return hms
+        }
+        // Fallback to MM:SS with wall-clock guards
+        val mmss = TIME_REGEX.find(input) ?: return null
+        if (mmss.value == "00:00") return null
+        if (CLOCK_TIME_GUARD_KEYWORDS.any { lower.contains(it) }) return null
+        if (!isPaused) {
+            val nowHHmm = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+            val nowHmm = SimpleDateFormat("H:mm", Locale.US).format(Date())
+            if (mmss.value == nowHHmm || mmss.value == nowHmm) {
+                return null
+            }
+        }
+        return mmss
+    }
+
+    private fun parseProgressFromText(combined: String): ProgressTriple? {
+        if (combined.isBlank()) return null
+        PERCENT_REGEX.find(combined)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { pct ->
+            if (pct in 0..100) return ProgressTriple(pct, 100, false, "TEXT_PCT")
+        }
+        SIZE_RATIO_REGEX.find(combined)?.let { m ->
+            val cur = toBytes(m.groupValues[1].toDoubleOrNull() ?: 0.0, m.groupValues[2])
+            val tot = toBytes(m.groupValues[3].toDoubleOrNull() ?: 0.0, m.groupValues[4])
+            if (tot > 0.0) {
+                val pct = ((cur / tot) * 100.0).toInt().coerceIn(0, 100)
+                return ProgressTriple(pct, 100, false, "TEXT_SIZE")
+            }
+        }
+        FILE_COUNT_REGEX.find(combined)?.let { m ->
+            val cur = m.groupValues[1].toIntOrNull() ?: 0
+            val tot = m.groupValues[2].toIntOrNull() ?: 0
+            if (tot in 1..1000 && cur in 0..tot) {
+                return ProgressTriple(cur, tot, false, "TEXT_COUNT")
+            }
+        }
+        return null
+    }
+
+    private fun toBytes(value: Double, unit: String): Double = when (unit.lowercase(Locale.ROOT)) {
+        "kb" -> value * 1024.0
+        "mb" -> value * 1024.0 * 1024.0
+        "gb" -> value * 1024.0 * 1024.0 * 1024.0
+        else -> value
+    }
+
+    @Suppress("DEPRECATION")
+    private fun parseProgressFromRemoteViews(
+        context: Context,
+        notification: Notification,
+        pkg: String
+    ): ProgressTriple? {
+        val pkgContext = runCatching {
+            context.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
+        }.getOrDefault(context)
+        val rvList = listOfNotNull(notification.bigContentView, notification.contentView)
+        for (rv in rvList) {
+            val found = runCatching {
+                val inflated = try {
+                    rv.apply(pkgContext, FrameLayout(pkgContext))
+                } catch (_: Throwable) {
+                    rv.apply(context, FrameLayout(context))
+                }
+                findProgressBar(inflated)
+            }.getOrNull()
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun findProgressBar(view: View): ProgressTriple? {
+        if (view is ProgressBar && view.visibility == View.VISIBLE) {
+            return if (view.isIndeterminate) {
+                ProgressTriple(-1, 0, true, "RV_PROGRESSBAR_INDET")
+            } else if (view.max > 0) {
+                ProgressTriple(view.progress.coerceIn(0, view.max), view.max, false, "RV_PROGRESSBAR")
+            } else null
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findProgressBar(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun safeResEntryName(view: View): String {
+        val id = view.id
+        if (id == View.NO_ID) return ""
+        return runCatching { view.resources.getResourceEntryName(id) }.getOrDefault("")
+    }
+
     private fun collectViews(
         view: View,
         chronos: MutableList<Chronometer>,
         visibleTexts: MutableList<String>,
         hiddenTexts: MutableList<String>,
         buttonLabels: MutableList<String>,
-        skippedTextClocks: IntArray
+        skippedTextClocks: IntArray,
+        nodeLogs: MutableList<String>
     ) {
+        val className = view.javaClass.name
+        val resName = safeResEntryName(view)
+        if (view is TextClock || className.contains("DateTimeView")) {
+            skippedTextClocks[0] += 1
+            if (nodeLogs.size < 16) nodeLogs.add("SKIP($className,$resName,vis=${view.visibility})")
+            return
+        }
         when (view) {
-            is Chronometer -> chronos.add(view)
-            is TextClock -> {
-                skippedTextClocks[0] += 1
+            is Chronometer -> {
+                chronos.add(view)
+                if (nodeLogs.size < 16) {
+                    nodeLogs.add("Chrono($resName,vis=${view.visibility},base=${view.base},txt='${view.text}')")
+                }
             }
             is Button -> {
                 val str = view.text?.toString()?.trim().orEmpty()
@@ -694,10 +857,16 @@ object ActivityParser {
                 }
             }
             is TextView -> {
+                if (resName in SKIPPED_TIME_RES_NAMES) {
+                    skippedTextClocks[0] += 1
+                    if (nodeLogs.size < 16) nodeLogs.add("SKIP_TIME_ID($resName,txt='${view.text}')")
+                    return
+                }
                 val str = view.text?.toString()?.trim().orEmpty()
                 if (str.isNotEmpty()) {
                     if (view.visibility == View.VISIBLE) {
                         visibleTexts.add(str)
+                        if (nodeLogs.size < 16) nodeLogs.add("TV($resName,txt='$str')")
                     } else {
                         hiddenTexts.add(str)
                     }
@@ -705,7 +874,7 @@ object ActivityParser {
             }
             is ViewGroup -> {
                 for (i in 0 until view.childCount) {
-                    collectViews(view.getChildAt(i), chronos, visibleTexts, hiddenTexts, buttonLabels, skippedTextClocks)
+                    collectViews(view.getChildAt(i), chronos, visibleTexts, hiddenTexts, buttonLabels, skippedTextClocks, nodeLogs)
                 }
             }
         }

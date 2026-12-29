@@ -118,6 +118,7 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
             }
         }
 
+        val isQuickShare = ActivityParser.isQuickShareCandidate(sbn.packageName, ch, title, displayText, subText)
         val parsedResult = if (!isScreenshot) {
             ActivityParser.parseWithActions(this, sbn)
         } else {
@@ -128,10 +129,12 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
 
         if (!isScreenshot) {
             if (parsedActivity != null) {
+                // Quick Share / progress / critical activities always update without dedup or importance blocking
                 val isCritical = parsedActivity.type == ActivityType.CALL ||
                     parsedActivity.type == ActivityType.TIMER ||
                     parsedActivity.type == ActivityType.RECORDING
-                if (isFilteredOutByUser(isCritical)) {
+                val bypassFilter = isCritical || isQuickShare || parsedActivity.type == ActivityType.DOWNLOAD
+                if (!bypassFilter && isFilteredOutByUser(isCriticalActivity = false)) {
                     logSkip("filtered_${cfg.notifFilterMode.lowercase()}", actions.size)
                     CoronaEventBus.removeActivity(sbn.key)
                     return

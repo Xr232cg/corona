@@ -82,6 +82,9 @@
     <string name="features_media_enable_sub">顯示正在播放的專輯封面、進度條與播放控制</string>
     <string name="features_media_blur">展開背景顯示模糊封面</string>
     <string name="features_media_blur_sub">於媒體展開卡片底層顯示模糊專輯封面與漸層遮罩</string>
+    <string name="features_media_blur_radius">封面模糊程度 (%1$d)</string>
+    <string name="features_media_right_tap">收合膠囊右側點擊播放／暫停</string>
+    <string name="features_media_right_tap_sub">點擊收合媒體右側波形直接切換播放或暫停</string>
     <string name="features_media_output">顯示輸出裝置與聲音面板按鍵</string>
     <string name="features_media_output_sub">在媒體展開卡片右下角顯示快速切換輸出與音量按鍵</string>
 
@@ -198,4 +201,18 @@
     <string name="notif_gesture_swipe_horiz_sub">在底部動作按鈕列內滑動不會誤觸</string>
     <string name="notif_gesture_dismiss_system">同時自系統通知列移除</string>
     <string name="notif_gesture_dismiss_system_sub">僅對可清除通知生效，預設關閉以防誤刪</string>
+
+    <string name="shizuku_status_not_installed">未安裝</string>
+    <string name="shizuku_status_binder_dead">未啟動</string>
+    <string name="shizuku_status_not_authorized">待授權</string>
+    <string name="shizuku_status_authorized">已授權</string>
+    <string name="features_adb_status_line">WRITE_SECURE_SETTINGS：%1$s</string>
+    <string name="features_shizuku_status_line">Shizuku 服務：%1$s</string>
+    <string name="features_verify_adb_btn">驗證 ADB 權限</string>
+    <string name="features_open_shizuku_btn">開啟 Shizuku</string>
+    <string name="features_refresh_status_btn">重新整理狀態</string>
+    <string name="features_shizuku_retry_btn">透過 Shizuku 授權（可重試）</string>
+    <string name="features_verify_ok">驗證通過：%1$s</string>
+    <string name="features_verify_fail">驗證失敗：%1$s</string>
+    <string name="features_shizuku_hint_open">若未跳出授權視窗，請開啟 Shizuku App 確認服務與授權狀態後再重試。</string>
 </resources>

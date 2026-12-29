@@ -15,6 +15,7 @@ import com.xr232cg.corona.core.model.PieSlotItem
 import com.xr232cg.corona.core.model.PieSlotType
 import com.xr232cg.corona.core.model.PieSubMenu
 import com.xr232cg.corona.core.model.SliderVisibilityMode
+import com.xr232cg.corona.core.model.SurfaceStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -50,14 +51,29 @@ class PieConfigStore(private val context: Context) {
 
     private fun sanitize(config: PieConfig): PieConfig {
         val g = config.global
+        val wheelR = g.wheelRadiusDp.coerceIn(90f, 190f)
+        val maxDead = (wheelR - 36f).coerceAtLeast(24f)
         return config.copy(
             global = g.copy(
                 handleWidthDp = g.handleWidthDp.coerceIn(8f, 28f),
+                handleBarThicknessDp = g.handleBarThicknessDp.coerceIn(2f, 12f),
                 handleHeightDp = g.handleHeightDp.coerceIn(80f, 200f),
                 handleOffsetYPercent = g.handleOffsetYPercent.coerceIn(0.15f, 0.85f),
                 handleAlpha = g.handleAlpha.coerceIn(0f, 0.8f),
-                wheelRadiusDp = g.wheelRadiusDp.coerceIn(90f, 148f),
-                deadZoneRadiusDp = g.deadZoneRadiusDp.coerceIn(24f, 56f),
+                glassBlurRadiusDp = g.glassBlurRadiusDp.coerceIn(8f, 32f),
+                retroBevelDepthDp = g.retroBevelDepthDp.coerceIn(1.5f, 5f),
+                wheelRadiusDp = wheelR,
+                deadZoneRadiusDp = g.deadZoneRadiusDp.coerceIn(24f, minOf(72f, maxDead)),
+                layer1ThicknessDp = g.layer1ThicknessDp.coerceIn(36f, 96f),
+                layer2ThicknessDp = g.layer2ThicknessDp.coerceIn(36f, 84f),
+                outerSliderThicknessDp = g.outerSliderThicknessDp.coerceIn(10f, 28f),
+                ringGapDp = g.ringGapDp.coerceIn(4f, 20f),
+                slotGapDp = g.slotGapDp.coerceIn(2f, 10f),
+                sectorCornerRadiusDp = g.sectorCornerRadiusDp.coerceIn(0f, 20f),
+                totalSweepDeg = g.totalSweepDeg.coerceIn(120f, 190f),
+                unselectedAlpha = g.unselectedAlpha.coerceIn(0.25f, 1.0f),
+                baseSlotAlpha = g.baseSlotAlpha.coerceIn(0.20f, 1.0f),
+                scrimAlpha = g.scrimAlpha.coerceIn(0f, 0.75f),
                 menuDwellMs = g.menuDwellMs.coerceIn(100, 450),
                 outerRingMaxVisible = g.outerRingMaxVisible.coerceIn(1, 3)
             )
@@ -73,11 +89,30 @@ class PieConfigStore(private val context: Context) {
             put("rightHandleEnabled", g.rightHandleEnabled)
             put("independentSideWheels", g.independentSideWheels)
             put("handleWidthDp", g.handleWidthDp.toDouble())
+            put("handleBarThicknessDp", g.handleBarThicknessDp.toDouble())
             put("handleHeightDp", g.handleHeightDp.toDouble())
             put("handleOffsetYPercent", g.handleOffsetYPercent.toDouble())
             put("handleAlpha", g.handleAlpha.toDouble())
+            put("surfaceStyle", g.surfaceStyle.name)
+            put("glassBlurRadiusDp", g.glassBlurRadiusDp.toDouble())
+            put("retroBevelDepthDp", g.retroBevelDepthDp.toDouble())
             put("wheelRadiusDp", g.wheelRadiusDp.toDouble())
             put("deadZoneRadiusDp", g.deadZoneRadiusDp.toDouble())
+            put("layer1ThicknessDp", g.layer1ThicknessDp.toDouble())
+            put("layer2ThicknessDp", g.layer2ThicknessDp.toDouble())
+            put("outerSliderThicknessDp", g.outerSliderThicknessDp.toDouble())
+            put("ringGapDp", g.ringGapDp.toDouble())
+            put("slotGapDp", g.slotGapDp.toDouble())
+            put("sectorCornerRadiusDp", g.sectorCornerRadiusDp.toDouble())
+            put("totalSweepDeg", g.totalSweepDeg.toDouble())
+            put("panelBgColor", g.panelBgColor)
+            put("selectedBgColor", g.selectedBgColor)
+            put("sliderFillColor", g.sliderFillColor)
+            put("iconColor", g.iconColor)
+            put("unselectedAlpha", g.unselectedAlpha.toDouble())
+            put("baseSlotAlpha", g.baseSlotAlpha.toDouble())
+            put("scrimAlpha", g.scrimAlpha.toDouble())
+            put("dwellArcColor", g.dwellArcColor)
             put("hapticEnabled", g.hapticEnabled)
             put("imeMode", g.imeMode.name)
             put("layer1ExpandBehavior", g.layer1ExpandBehavior.name)
@@ -142,17 +177,38 @@ class PieConfigStore(private val context: Context) {
             val gObj = root.optJSONObject("global")
             val fg = fallback.global
             val global = if (gObj != null) {
+                val wheelR = gObj.optDouble("wheelRadiusDp", fg.wheelRadiusDp.toDouble()).toFloat().coerceIn(90f, 190f)
+                val maxDead = (wheelR - 36f).coerceAtLeast(24f)
                 PieGlobalSettings(
                     pieEnabled = gObj.optBoolean("pieEnabled", fg.pieEnabled),
                     leftHandleEnabled = gObj.optBoolean("leftHandleEnabled", fg.leftHandleEnabled),
                     rightHandleEnabled = gObj.optBoolean("rightHandleEnabled", fg.rightHandleEnabled),
                     independentSideWheels = gObj.optBoolean("independentSideWheels", fg.independentSideWheels),
                     handleWidthDp = gObj.optDouble("handleWidthDp", fg.handleWidthDp.toDouble()).toFloat().coerceIn(8f, 28f),
+                    handleBarThicknessDp = gObj.optDouble("handleBarThicknessDp", fg.handleBarThicknessDp.toDouble()).toFloat().coerceIn(2f, 12f),
                     handleHeightDp = gObj.optDouble("handleHeightDp", fg.handleHeightDp.toDouble()).toFloat().coerceIn(80f, 200f),
                     handleOffsetYPercent = gObj.optDouble("handleOffsetYPercent", fg.handleOffsetYPercent.toDouble()).toFloat().coerceIn(0.15f, 0.85f),
                     handleAlpha = gObj.optDouble("handleAlpha", fg.handleAlpha.toDouble()).toFloat().coerceIn(0f, 0.8f),
-                    wheelRadiusDp = gObj.optDouble("wheelRadiusDp", fg.wheelRadiusDp.toDouble()).toFloat().coerceIn(90f, 148f),
-                    deadZoneRadiusDp = gObj.optDouble("deadZoneRadiusDp", fg.deadZoneRadiusDp.toDouble()).toFloat().coerceIn(24f, 56f),
+                    surfaceStyle = SurfaceStyle.fromName(gObj.optString("surfaceStyle", fg.surfaceStyle.name)),
+                    glassBlurRadiusDp = gObj.optDouble("glassBlurRadiusDp", fg.glassBlurRadiusDp.toDouble()).toFloat().coerceIn(8f, 32f),
+                    retroBevelDepthDp = gObj.optDouble("retroBevelDepthDp", fg.retroBevelDepthDp.toDouble()).toFloat().coerceIn(1.5f, 5f),
+                    wheelRadiusDp = wheelR,
+                    deadZoneRadiusDp = gObj.optDouble("deadZoneRadiusDp", fg.deadZoneRadiusDp.toDouble()).toFloat().coerceIn(24f, minOf(72f, maxDead)),
+                    layer1ThicknessDp = gObj.optDouble("layer1ThicknessDp", fg.layer1ThicknessDp.toDouble()).toFloat().coerceIn(36f, 96f),
+                    layer2ThicknessDp = gObj.optDouble("layer2ThicknessDp", fg.layer2ThicknessDp.toDouble()).toFloat().coerceIn(36f, 84f),
+                    outerSliderThicknessDp = gObj.optDouble("outerSliderThicknessDp", fg.outerSliderThicknessDp.toDouble()).toFloat().coerceIn(10f, 28f),
+                    ringGapDp = gObj.optDouble("ringGapDp", fg.ringGapDp.toDouble()).toFloat().coerceIn(4f, 20f),
+                    slotGapDp = gObj.optDouble("slotGapDp", fg.slotGapDp.toDouble()).toFloat().coerceIn(2f, 10f),
+                    sectorCornerRadiusDp = gObj.optDouble("sectorCornerRadiusDp", fg.sectorCornerRadiusDp.toDouble()).toFloat().coerceIn(0f, 20f),
+                    totalSweepDeg = gObj.optDouble("totalSweepDeg", fg.totalSweepDeg.toDouble()).toFloat().coerceIn(120f, 190f),
+                    panelBgColor = gObj.optLong("panelBgColor", fg.panelBgColor),
+                    selectedBgColor = gObj.optLong("selectedBgColor", fg.selectedBgColor),
+                    sliderFillColor = gObj.optLong("sliderFillColor", fg.sliderFillColor),
+                    iconColor = gObj.optLong("iconColor", fg.iconColor),
+                    unselectedAlpha = gObj.optDouble("unselectedAlpha", fg.unselectedAlpha.toDouble()).toFloat().coerceIn(0.25f, 1.0f),
+                    baseSlotAlpha = gObj.optDouble("baseSlotAlpha", fg.baseSlotAlpha.toDouble()).toFloat().coerceIn(0.20f, 1.0f),
+                    scrimAlpha = gObj.optDouble("scrimAlpha", fg.scrimAlpha.toDouble()).toFloat().coerceIn(0f, 0.75f),
+                    dwellArcColor = gObj.optLong("dwellArcColor", fg.dwellArcColor),
                     hapticEnabled = gObj.optBoolean("hapticEnabled", fg.hapticEnabled),
                     imeMode = enumOrDefault(gObj.optString("imeMode"), fg.imeMode),
                     layer1ExpandBehavior = enumOrDefault(gObj.optString("layer1ExpandBehavior"), fg.layer1ExpandBehavior),
@@ -233,9 +289,8 @@ class PieConfigStore(private val context: Context) {
         }
     }
 
-    private inline fun <reified T : Enum<T>> enumOrDefault(value: String?, default: T): T {
-        return enumOrNull<T>(value) ?: default
-    }
+    private inline fun <reified T : Enum<T>> enumOrDefault(value: String?, default: T): T =
+        enumOrNull<T>(value) ?: default
 
     private inline fun <reified T : Enum<T>> enumOrNull(value: String?): T? {
         if (value.isNullOrBlank()) return null

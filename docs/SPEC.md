@@ -1,7 +1,7 @@
 # 專案名稱：A56 Island + One-Hand Pie (功能導向整合版)
 
 請幫我從零建立一個專為 **Samsung Galaxy A56 5G** 設計的個人側載 Android App（不上架 Google Play），整合「完整動態島」與「Sensu 風格單手扇形選單的全部實用功能」。
-**設計原則**：單手扇形選單**不需要任何複雜主題或外觀裝飾**（不做 Glass 毛玻璃、Retro 3D、Noir、Dot、8 種把手形狀、多色盤或音效集），請採用極簡高對比預設介面，將重點放在 **120Hz 流暢度、觸控穿透精準度與低耗電穩定性**。
+**設計原則**：同時整合「完整動態島」與「單手扇形選單（Pie Menu）」，並正式開放可切換的視覺風格系統 **`SurfaceStyle`**（`MINIMAL` 極簡幾何 / `FROSTED_GLASS` 毛玻璃 / `RETRO_3D` 復古立體）。風格渲染必須透過策略模式與主 View 邏輯解耦（`PieSurfaceRenderer.kt`、`IslandSurfaceDecorator.kt`），並維持 **120Hz 流暢度（`onDraw()` 零配置）、跨視窗模糊自動降級、觸控穿透精準度與低耗電穩定性**。
 
 ## 一、目標環境與技術棧
 - **目標裝置**：Samsung Galaxy A56 5G（6.7 吋 1080×2340 120Hz 居中挖孔、Exynos 1580、8/12GB RAM、45W 快充、Bluetooth 5.3）

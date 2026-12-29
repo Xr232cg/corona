@@ -56,10 +56,10 @@ import com.xr232cg.corona.core.model.PieConfig
 import com.xr232cg.corona.services.ShizukuBridge
 import com.xr232cg.corona.services.UnifiedAccessibilityService
 import com.xr232cg.corona.services.UnifiedNotificationListener
-import com.xr232cg.corona.ui.AppearanceTab
-import com.xr232cg.corona.ui.FeaturesTab
 import com.xr232cg.corona.ui.OverviewTab
+import com.xr232cg.corona.ui.island.IslandTab
 import com.xr232cg.corona.ui.pie.PieTab
+import com.xr232cg.corona.ui.settings.SettingsTab
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -142,20 +142,20 @@ private fun CoronaSettingsScreen(
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.Build, contentDescription = localizedCtx.getString(R.string.tab_appearance)) },
-                        label = { Text(localizedCtx.getString(R.string.tab_appearance)) }
+                        icon = { Icon(Icons.Default.Build, contentDescription = localizedCtx.getString(R.string.tab_island)) },
+                        label = { Text(localizedCtx.getString(R.string.tab_island)) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = localizedCtx.getString(R.string.tab_features)) },
-                        label = { Text(localizedCtx.getString(R.string.tab_features)) }
+                        icon = { Icon(Icons.Default.Menu, contentDescription = localizedCtx.getString(R.string.tab_pie)) },
+                        label = { Text(localizedCtx.getString(R.string.tab_pie)) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.Menu, contentDescription = localizedCtx.getString(R.string.tab_pie)) },
-                        label = { Text(localizedCtx.getString(R.string.tab_pie)) }
+                        icon = { Icon(Icons.Default.Settings, contentDescription = localizedCtx.getString(R.string.tab_settings)) },
+                        label = { Text(localizedCtx.getString(R.string.tab_settings)) }
                     )
                 }
             }
@@ -164,20 +164,20 @@ private fun CoronaSettingsScreen(
                 when (selectedTab) {
                     0 -> OverviewTab(
                         config = config,
+                        pieConfig = pieConfig,
                         accessibilityEnabled = accessibilityEnabled,
                         notificationEnabled = notificationEnabled,
                         batteryUnrestricted = batteryUnrestricted,
                         onToggleIsland = { enabled ->
                             scope.launch { configStore.update(config.copy(islandEnabled = enabled)) }
+                        },
+                        onTogglePie = { enabled ->
+                            scope.launch {
+                                pieConfigStore.update { cur -> cur.copy(global = cur.global.copy(pieEnabled = enabled)) }
+                            }
                         }
                     )
-                    1 -> AppearanceTab(
-                        config = config,
-                        onUpdateConfig = { updated ->
-                            scope.launch { configStore.update(updated) }
-                        }
-                    )
-                    2 -> FeaturesTab(
+                    1 -> IslandTab(
                         config = config,
                         writeSecureGranted = writeSecureGranted,
                         bluetoothConnectGranted = bluetoothConnectGranted,
@@ -195,12 +195,28 @@ private fun CoronaSettingsScreen(
                             scope.launch { configStore.update(updated) }
                         }
                     )
-                    3 -> PieTab(
+                    2 -> PieTab(
                         config = pieConfig,
                         onUpdateConfig = { transform ->
                             scope.launch { pieConfigStore.update(transform) }
                         },
                         onResetDefault = {
+                            scope.launch { pieConfigStore.resetToDefault() }
+                        }
+                    )
+                    3 -> SettingsTab(
+                        config = config,
+                        onLanguageSelected = { lang ->
+                            CoronaLocale.applyPerAppLocale(baseContext, lang)
+                            scope.launch { configStore.update(config.copy(appLanguage = lang)) }
+                        },
+                        onUpdateConfig = { updated ->
+                            scope.launch { configStore.update(updated) }
+                        },
+                        onResetIslandDefaults = {
+                            scope.launch { configStore.update(IslandConfig()) }
+                        },
+                        onResetPieDefaults = {
                             scope.launch { pieConfigStore.resetToDefault() }
                         }
                     )

@@ -54,6 +54,19 @@ data class BatteryState(
     val isFastCharging: Boolean = false
 )
 
+data class DndState(
+    val isActive: Boolean = false,
+    val filter: Int = 1,
+    val label: String = ""
+)
+
+data class SystemModeState(
+    val key: String = "",
+    val title: String = "",
+    val icon: Bitmap? = null,
+    val isActive: Boolean = false
+)
+
 data class EdgeLightEvent(
     val id: Long,
     val color: Int
@@ -101,6 +114,12 @@ object CoronaEventBus {
 
     private val _batteryState = MutableStateFlow(BatteryState())
     val batteryState: StateFlow<BatteryState> = _batteryState.asStateFlow()
+
+    private val _dndState = MutableStateFlow(DndState())
+    val dndState: StateFlow<DndState> = _dndState.asStateFlow()
+
+    private val _systemModeState = MutableStateFlow(SystemModeState())
+    val systemModeState: StateFlow<SystemModeState> = _systemModeState.asStateFlow()
 
     private val _edgeLightEvent = MutableStateFlow<EdgeLightEvent?>(null)
     val edgeLightEvent: StateFlow<EdgeLightEvent?> = _edgeLightEvent.asStateFlow()
@@ -185,6 +204,14 @@ object CoronaEventBus {
 
     fun updateBatteryState(state: BatteryState) {
         _batteryState.value = state
+    }
+
+    fun updateDndState(state: DndState) {
+        _dndState.value = state
+    }
+
+    fun updateSystemModeState(state: SystemModeState) {
+        _systemModeState.value = state
     }
 
     fun triggerEdgeLight(color: Int) {

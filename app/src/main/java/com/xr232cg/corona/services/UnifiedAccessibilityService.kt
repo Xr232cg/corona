@@ -81,6 +81,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private var isLandscape = false
     private var isFullscreen = false
     private var isIslandCoveringCutout = false
+    private var isIslandPointerActive = false
     private var lastFullscreenCheckMs = 0L
     private var systemEventReceiver: SystemEventReceiver? = null
 
@@ -275,7 +276,10 @@ class UnifiedAccessibilityService : AccessibilityService() {
                     hideOverlayBeforeAction = { pieMenuView?.closeImmediately() }
                 )
             },
-            onClosed = {}
+            onClosed = {},
+            onBlurStateChanged = { enabled, radiusDp ->
+                applyWindowBlur(pieMenuView, pieMenuParams, enabled, radiusDp)
+            }
         ).apply {
             visibility = View.GONE
             applyConfig(currentPieConfig)
@@ -331,6 +335,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         leftHandleView?.let { v ->
             val p = leftHandleParams ?: return@let
             v.setHandleAlpha(g.handleAlpha)
+            v.setBarThicknessDp(g.handleBarThicknessDp)
             p.width = wPx
             p.height = hPx
             p.y = yPx
@@ -342,6 +347,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
         rightHandleView?.let { v ->
             val p = rightHandleParams ?: return@let
             v.setHandleAlpha(g.handleAlpha)
+            v.setBarThicknessDp(g.handleBarThicknessDp)
             p.width = wPx
             p.height = hPx
             p.y = yPx
@@ -419,6 +425,12 @@ class UnifiedAccessibilityService : AccessibilityService() {
                     isIslandCoveringCutout = covering
                     updateIslandVisibility()
                 }
+            },
+            onBackdropBlurChanged = { enabled, radiusDp ->
+                applyWindowBlur(islandView, islandParams, enabled, radiusDp)
+            },
+            onPointerActiveChanged = { active ->
+                isIslandPointerActive = active
             }
         )
 
@@ -479,6 +491,28 @@ class UnifiedAccessibilityService : AccessibilityService() {
         edgeLightingParams = params
         edgeLightingView = view
         windowManager.addView(view, params)
+    }
+
+    private fun applyWindowBlur(
+        targetView: View?,
+        params: WindowManager.LayoutParams?,
+        enabled: Boolean,
+        radiusDp: Float
+    ) {
+        if (targetView == null || params == null) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val supported = com.xr232cg.corona.core.model.SurfaceStyleCompat.isCrossWindowBlurSupported(this)
+        val want = enabled && supported && radiusDp > 0.5f
+        if (want) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            params.blurBehindRadius = dpToPx(radiusDp).coerceAtLeast(1)
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            params.blurBehindRadius = 0
+        }
+        if (targetView.isAttachedToWindow) {
+            runCatching { windowManager.updateViewLayout(targetView, params) }
+        }
     }
 
     private fun updateEnergyRingLayout(metrics: CutoutMetrics) {
@@ -874,6 +908,17 @@ class UnifiedAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             CoronaEventBus.batteryState.collectLatest { state ->
                 energyRingView?.updateBatteryState(state)
+                islandView?.updateBatteryState(state)
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.dndState.collectLatest { state ->
+                islandView?.updateDndState(state)
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.systemModeState.collectLatest { state ->
+                islandView?.updateSystemModeState(state)
             }
         }
         serviceScope.launch {
@@ -1017,6 +1062,9 @@ class UnifiedAccessibilityService : AccessibilityService() {
             CoronaEventBus.updateImeState(imeDetected, imeHeight)
             updatePieHandlesLayoutAndVisibility()
         }
+
+        // Do not hide or flash the island while user is actively dragging / pulling down
+        if (isIslandPointerActive) return
 
         val nextFullscreen = hasAppWindow && !hasStatusBar
         if (nextFullscreen != isFullscreen) {

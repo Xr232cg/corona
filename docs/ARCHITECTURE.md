@@ -2,7 +2,7 @@
 
 - **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
 - **目標環境**：Samsung Galaxy A56 5G（6.7 吋 1080×2340、120Hz、居中挖孔、Android 15 / One UI 7.0 至 Android 17 / One UI 9.0）
-- **版本基準**：`0.4.0-phase4a`（`versionCode = 7`；已完成 Phase 4A 三模組單手扇形選單）
+- **版本基準**：`0.5.0-phase4b`（`versionCode = 9`；已完成 `SurfaceStyle` 三風格架構、Pie 幾何／渲染重構、統一圓角幾何圖示、4-Tab UI 整併、動態島下拉與狀態膠囊／勿擾連動）
 - **技術棧**：純 Kotlin 原生、`minSdk = 26`、`compileSdk = 36`、`targetSdk = 36`、Jetpack Compose + Material 3（設定介面）、自訂 View / Canvas + SpringAnimation（懸浮圖層）
 
 ---
@@ -11,7 +11,7 @@
 
 1. **單一無障礙服務**：所有懸浮圖層（動態島、挖孔電量環、邊緣流光、左右邊緣把手、扇形輪盤）皆掛載於同一個 `UnifiedAccessibilityService`（`TYPE_ACCESSIBILITY_OVERLAY`），禁止新增第二個 `AccessibilityService` 或重複註冊通知監聽服務。
 2. **120Hz 繪製效能**：懸浮層 `onDraw()` 與拖曳熱路徑嚴禁配置新物件或執行阻塞 IPC；設定值與動畫倍率（`animator_duration_scale`）須快取，並處理關閉系統動畫（`= 0`）的情況避免狀態卡死。
-3. **極簡純功能輪盤**：單手扇形選單不實作多主題、多把手造型或音效集，採高對比預設繪製。
+3. **可切換視覺風格與解耦**：開放 `SurfaceStyle`（`MINIMAL` / `FROSTED_GLASS` / `RETRO_3D`），並透過 `pie/PieSurfaceRenderer.kt` 與 `island/IslandSurfaceDecorator.kt` 以策略模式抽離渲染邏輯；跨視窗模糊須先檢查 API 31+ `WindowManager.isCrossWindowBlurEnabled` 並於收合／隱藏時立即清除。
 4. **按需請求權限**：`WRITE_SETTINGS`、`READ_CALENDAR`、Shizuku（`WRITE_SECURE_SETTINGS`）僅在使用者啟用對應功能時引導授權。
 5. **模組解耦**：`island/` 與 `pie/` 僅訂閱 `core/bus/CoronaEventBus` 的 `StateFlow`，彼此不直接引用。
 
@@ -57,7 +57,10 @@ corona/
             │   ├── model/
             │   │   ├── IslandActivity.kt    # ActivityType（含 CALL/TIMER/NAV/DOWNLOAD/RECORDING 等）、SystemEventToast、IslandAction
             │   │   ├── PieModels.kt         # PieConfig（global / rightWheelSlots / leftWheelSlots / menus / outerSliders）、PieSlotItem、PieSubMenu、OuterSliderItem
+            │   │   ├── SurfaceStyle.kt      # SurfaceStyle 列舉與 SurfaceStyleCompat（跨視窗模糊偵測與光影色票計算）
             │   │   └── ExclusionConfig.kt   # [規劃] 前景排除 App 清單與避讓條件模型
+            │   ├── util/
+            │   │   └── CoronaHaptics.kt     # 統一觸覺回饋封裝（API 31+ VibratorManager / API 33+ USAGE_TOUCH）
             │   └── permissions/
             │       └── PermissionChecker.kt # [規劃] 自 MainActivity 抽離：無障礙、通知、電池無限制、藍牙、WRITE_SETTINGS、READ_CALENDAR 檢查
             │
@@ -78,21 +81,24 @@ corona/
             │   ├── MediaWaveSeekBar.kt      # 可拖曳 WAVE / PILL 雙風格媒體進度條與發光進度點（Canvas）
             │   ├── EnergyRingView.kt        # 挖孔邊緣電量光環（Canvas，不可觸控）
             │   ├── EdgeLightingView.kt      # 全螢幕邊緣通知流光（Canvas，API 31+ 圓角讀取，不可觸控）
-            │   └── IslandEffectViews.kt     # UnlockAnimView（掃描/解鎖打勾）、AssistantWaveformView（聆聽/回覆波形）、RecordingDotView（錄音脈動點）
+            │   ├── IslandEffectViews.kt     # UnlockAnimView（掃描/解鎖打勾）、AssistantWaveformView（聆聽/回覆波形）、RecordingDotView（錄音脈動點）
+            │   └── IslandSurfaceDecorator.kt # IslandCapsuleDrawable 與按鈕材質／Retro 3D 按壓下沉回饋策略
             │
-            ├── pie/                         # 單手扇形選單專屬模組（Phase 4A）
-            │   ├── EdgeHandleView.kt        # 左右邊緣觸控穿透把手、防返回手勢衝突、連續拖曳交接
+            ├── pie/                         # 單手扇形選單專屬模組（Phase 4A / 4B）
+            │   ├── EdgeHandleView.kt        # 左右邊緣觸控穿透把手、防返回手勢衝突、獨立視覺厚度、連續拖曳交接
+            │   ├── PieGeometry.kt           # PieLayoutMetrics 統一半徑計算與 buildRoundedSectorPath() 四角圓角扇形路徑
+            │   ├── PieSurfaceRenderer.kt    # 三風格策略渲染器（Minimal / FrostedGlass / Retro3D），onDraw() 零配置
             │   ├── PieMenuView.kt           # 雙狀態同心扇形輪盤（Canvas）、中心死區、弱化/隱藏第一層切換、Dwell-to-Open 防誤觸、多條外圈弧形滑桿與 Slider Lock
-            │   ├── ActionRegistry.kt        # Phase 4A 核心系統/媒體動作與 OuterSliderController 讀寫器
+            │   ├── ActionRegistry.kt        # 核心系統/媒體動作（統一 vector drawable iconRes）與 OuterSliderController 讀寫器
             │   └── LiveModulesProvider.kt   # [規劃] 正在播放、行事曆（READ_CALENDAR）、目前 App 管理
             │
-            └── ui/                          # Jetpack Compose 設定與編輯介面
-                ├── Components.kt            # 共用開關、滑桿、卡片等 UI 元件
-                ├── OverviewTab.kt           # 主開關、權限狀態檢查表、Now Bar 關閉提醒
-                ├── AppearanceTab.kt         # 挖孔校準、能量環、邊緣流光、色票／微光／波形／特效開關
-                ├── FeaturesTab.kt           # 媒體、輸出模式、通知黑白名單與手勢、智慧避讓、Shizuku 與語言切換
-                ├── PieTab.kt                # [規劃 Phase 4A] 四區獨立編輯入口（把手與互動／輪盤／選單庫／外圈調整環）
-                ├── onboarding/              # [規劃 Phase 4C] 自 OverviewTab 重構之權限與引導子目錄
-                ├── island/                  # [規劃 Phase 4C] 自 AppearanceTab / FeaturesTab 整併之動態島設定頁
-                ├── pie/                     # 單手輪盤編輯器（PieTab、PieWheelEditor、PieMenusEditor、PieOuterRingEditor）
-                └── settings/                # [規劃 Phase 4C] 排除 App 清單、JSON 備份／還原、獨立語言設定
+            └── ui/                          # Jetpack Compose 設定與編輯介面（4-Tab：總覽 / 動態島 / 輪盤 / 設定）
+                ├── Components.kt            # 共用卡片、分段控制、滑桿、色票、三風格預覽選擇器、開關元件
+                ├── OverviewTab.kt           # 總覽：動態島與輪盤主開關、目前風格摘要、權限狀態檢查表
+                ├── AppearanceTab.kt         # 挖孔校準、能量環、邊緣流光、色票／微光／波形／特效開關（嵌入 IslandTab）
+                ├── FeaturesTab.kt           # 媒體、輸出模式、通知黑白名單與手勢、智慧避讓、Shizuku（嵌入 IslandTab）
+                ├── island/
+                │   └── IslandTab.kt         # 動態島 3 分段分頁（外觀與風格 / 活動與狀態 / 通知與回覆）
+                ├── pie/                     # 單手輪盤編輯器（PieTab 4 分段、PieWheelEditor 即時幾何預覽、PieMenusEditor、PieOuterRingEditor）
+                └── settings/
+                    └── SettingsTab.kt       # 語言切換、診斷日誌開關、重置預設值、版本資訊

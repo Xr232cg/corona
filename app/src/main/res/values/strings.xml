@@ -301,4 +301,75 @@
     <string name="pie_grant_write_settings">Grant</string>
     <string name="pie_vis_always">Always</string>
     <string name="pie_vis_conditional">In-Use Only</string>
+
+    <string name="tab_island">Island</string>
+    <string name="tab_settings">Settings</string>
+
+    <string name="style_minimal">Minimal</string>
+    <string name="style_frosted_glass">Frosted Glass</string>
+    <string name="style_retro_3d">Retro 3D</string>
+    <string name="ui_opacity">Opacity</string>
+    <string name="ui_surface_style_title">Surface Style</string>
+    <string name="ui_glass_blur_radius">Glass Blur (%1$d dp)</string>
+    <string name="ui_glass_opacity">Glass Opacity (%1$d%%)</string>
+    <string name="ui_glass_backdrop_blur">Backdrop Blur on Manual Expand</string>
+    <string name="ui_glass_backdrop_blur_sub">Only blurs when tapped open; never on passive popups</string>
+    <string name="ui_retro_depth">Retro 3D Depth (%1$.1f dp)</string>
+    <string name="ui_blur_fallback_tip">Cross-window blur unavailable; using translucent refraction fallback.</string>
+
+    <string name="pie_subtab_appearance">Style &amp; Size</string>
+    <string name="pie_subtab_wheel_menus">Wheel &amp; Menus</string>
+    <string name="pie_handle_thickness">Handle Bar Thickness (%1$.1f dp)</string>
+    <string name="pie_layer1_thickness">Layer 1 Thickness (%1$d dp)</string>
+    <string name="pie_layer2_thickness">Layer 2 Thickness (%1$d dp)</string>
+    <string name="pie_slider_thickness">Outer Slider Thickness (%1$d dp)</string>
+    <string name="pie_ring_gap">Ring Gap (%1$d dp)</string>
+    <string name="pie_slot_gap">Slot Gap (%1$d dp)</string>
+    <string name="pie_sector_corner">Sector Corner Radius (%1$d dp)</string>
+    <string name="pie_total_sweep">Total Arc Sweep (%1$d°)</string>
+    <string name="pie_unselected_alpha">Unselected Opacity (%1$d%%)</string>
+    <string name="pie_base_slot_alpha">Slot Base Opacity (%1$d%%)</string>
+    <string name="pie_scrim_alpha">Background Scrim (%1$d%%)</string>
+    <string name="pie_color_panel_bg">Panel Background</string>
+    <string name="pie_color_selected_bg">Selected Accent</string>
+    <string name="pie_color_slider_fill">Slider Fill</string>
+    <string name="pie_color_icon">Icon Tint</string>
+    <string name="pie_preview_hover">Simulate Hover</string>
+
+    <string name="island_subtab_appearance">Style</string>
+    <string name="island_subtab_notif">Notifications</string>
+    <string name="island_subtab_activities">Activities</string>
+    <string name="island_pulldown_expand">Pull-Down Hit Margin (%1$d dp)</string>
+    <string name="island_show_dnd_pill">Show DND Status Pill</string>
+    <string name="island_show_mode_pill">Show Modes &amp; Routines Pill</string>
+    <string name="island_show_charging_pill">Keep Charging Pill Active</string>
+    <string name="island_show_charging_pill_sub">Off: show brief toast on plug/unplug only</string>
+    <string name="island_secondary_tap_title">Secondary Pill Tap</string>
+    <string name="island_secondary_tap_swap">Swap to Main</string>
+    <string name="island_secondary_tap_expand">Expand Directly</string>
+    <string name="island_dnd_suppress_title">DND Notification Sync</string>
+    <string name="island_dnd_off">Allow All</string>
+    <string name="island_dnd_follow">Follow DND</string>
+    <string name="island_dnd_suppress_all">Suppress All</string>
+
+    <string name="status_dnd_short">DND</string>
+    <string name="status_dnd_label">Do Not Disturb</string>
+    <string name="status_mode_short">Mode</string>
+    <string name="status_charging_short">Charging</string>
+    <string name="status_charging_label">Charging</string>
+    <string name="ui_preview_title">Live Preview</string>
+    <string name="pie_size_title">Dimensions &amp; Spacing</string>
+    <string name="pie_color_title">Colors &amp; Transparency</string>
+    <string name="pie_interaction_title">Interaction</string>
+    <string name="overview_pie_title">One-Handed Pie Menu</string>
+    <string name="overview_pie_enable">Enable Pie Menu</string>
+    <string name="overview_style_summary">Active Styles: Island (%1$s) · Pie (%2$s)</string>
+    <string name="settings_diagnostics_title">Diagnostics</string>
+    <string name="settings_diag_log">Enable Verbose Diagnostic Logs</string>
+    <string name="settings_diag_log_sub">Logs CoronaGesture and CoronaModes tags to Logcat</string>
+    <string name="settings_reset_title">Reset Configuration</string>
+    <string name="settings_reset_island">Reset Island Defaults</string>
+    <string name="settings_reset_pie">Reset Pie Defaults</string>
+    <string name="settings_reset_done">Reset complete</string>
+    <string name="settings_version_info">Version %1$s (%2$d)</string>
 </resources>

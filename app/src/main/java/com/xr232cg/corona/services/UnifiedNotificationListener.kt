@@ -19,6 +19,7 @@ import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.bus.NotificationActionDelegate
 import com.xr232cg.corona.core.bus.NotificationPayload
 import com.xr232cg.corona.core.bus.NotificationReplyAction
+import com.xr232cg.corona.core.bus.SystemModeState
 import com.xr232cg.corona.core.model.ActivityType
 import com.xr232cg.corona.island.ActivityParser
 
@@ -27,6 +28,8 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
     companion object {
         private const val TAG_NOTIF = "CoronaNotif"
         private const val TAG_SKIP = "CoronaNotifSkip"
+        private const val TAG_MODES = "CoronaModes"
+        private const val SAMSUNG_ROUTINES_PKG = "com.samsung.android.app.routines"
     }
 
     private data class AlertFingerprint(
@@ -127,6 +130,32 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
         }
 
         val cfg = CoronaEventBus.latestConfig
+
+        // Samsung Modes & Routines -> publish as SystemModeState, never drop as normal popup
+        if (sbn.packageName == SAMSUNG_ROUTINES_PKG) {
+            if (cfg.verboseDiagnosticLogs) {
+                Log.d(
+                    TAG_MODES,
+                    "id=${sbn.id} ch=$ch flags=$flags cat=$cat title='$title' text='$displayText'"
+                )
+            }
+            val modeIcon = runCatching {
+                val drawable = notification.smallIcon?.loadDrawable(this)
+                    ?: packageManager.getApplicationIcon(sbn.packageName)
+                drawableToBitmap(drawable, 64)
+            }.getOrNull()
+            val modeTitle = title.ifBlank { displayText }.ifBlank { "Mode" }
+            CoronaEventBus.updateSystemModeState(
+                SystemModeState(
+                    key = sbn.key,
+                    title = modeTitle,
+                    icon = modeIcon,
+                    isActive = true
+                )
+            )
+            return
+        }
+
         val isScreenshot = ActivityParser.isScreenshotCandidate(sbn, title, displayText)
 
         fun isFilteredOutByUser(isCriticalActivity: Boolean): Boolean {
@@ -205,6 +234,30 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
 
         val ranking = Ranking()
         val hasRanking = currentRanking?.getRanking(sbn.key, ranking) == true
+
+        // DND sync: suppress notification drop-down when DND is active according to user mode
+        val nm = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
+        val curFilter = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+        if (!isScreenshot && curFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            curFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        ) {
+            val isCriticalCallOrAlarm = cat == Notification.CATEGORY_CALL || cat == Notification.CATEGORY_ALARM
+            val dndSuppress = when (cfg.suppressNotifOnDndMode) {
+                "OFF" -> false
+                "SUPPRESS_ALL" -> !(cfg.notifFilterProtectCritical && isCriticalCallOrAlarm)
+                else -> { // FOLLOW_DND
+                    if (hasRanking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        !ranking.matchesInterruptionFilter()
+                    } else {
+                        !(cfg.notifFilterProtectCritical && isCriticalCallOrAlarm)
+                    }
+                }
+            }
+            if (dndSuppress) {
+                logSkip("dnd_suppressed_${cfg.suppressNotifOnDndMode.lowercase()}", actions.size)
+                return
+            }
+        }
         if (!isScreenshot && hasRanking) {
             val isSystemActionable = sbn.packageName == "android" && (hasCI || actions.isNotEmpty())
             if (!isSystemActionable && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) {
@@ -352,6 +405,11 @@ class UnifiedNotificationListener : NotificationListenerService(), NotificationA
             alertedNotifications.remove(sbn.key)
             CoronaEventBus.removeActivity(sbn.key)
             CoronaEventBus.dismissNotification(sbn.key)
+            if (sbn.packageName == SAMSUNG_ROUTINES_PKG &&
+                CoronaEventBus.systemModeState.value.key == sbn.key
+            ) {
+                CoronaEventBus.updateSystemModeState(SystemModeState())
+            }
         }
     }
 

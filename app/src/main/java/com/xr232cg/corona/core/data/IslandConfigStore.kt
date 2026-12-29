@@ -30,6 +30,19 @@ data class IslandConfig(
     val mediaBlurBackgroundEnabled: Boolean = true,
     val mediaBlurRadius: Float = 48f,
     val mediaRightTapPlayPauseEnabled: Boolean = true,
+    // Surface style
+    val islandSurfaceStyle: String = "MINIMAL",
+    val islandGlassOpacity: Float = 0.76f,
+    val islandBackdropBlurOnExpand: Boolean = false,
+    val islandRetroDepthDp: Float = 3f,
+    // Pull-down, secondary pill, DND sync & diagnostics
+    val pullDownHitExpandDp: Float = 6f,
+    val showDndStatusPill: Boolean = true,
+    val showSystemModePill: Boolean = true,
+    val showChargingOngoingPill: Boolean = false,
+    val secondaryPillTapBehavior: String = "SWAP",
+    val suppressNotifOnDndMode: String = "FOLLOW_DND",
+    val verboseDiagnosticLogs: Boolean = false,
     val notificationModuleEnabled: Boolean = true,
     val notificationQuickReplyEnabled: Boolean = true,
     val ongoingActivitiesEnabled: Boolean = true,
@@ -79,6 +92,17 @@ class IslandConfigStore(private val context: Context) {
         val MEDIA_BLUR_BG_ENABLED = booleanPreferencesKey("media_blur_background_enabled")
         val MEDIA_BLUR_RADIUS = floatPreferencesKey("media_blur_radius")
         val MEDIA_RIGHT_TAP_PLAY_PAUSE_ENABLED = booleanPreferencesKey("media_right_tap_play_pause_enabled")
+        val ISLAND_SURFACE_STYLE = stringPreferencesKey("island_surface_style")
+        val ISLAND_GLASS_OPACITY = floatPreferencesKey("island_glass_opacity")
+        val ISLAND_BACKDROP_BLUR_ON_EXPAND = booleanPreferencesKey("island_backdrop_blur_on_expand")
+        val ISLAND_RETRO_DEPTH_DP = floatPreferencesKey("island_retro_depth_dp")
+        val PULL_DOWN_HIT_EXPAND_DP = floatPreferencesKey("pull_down_hit_expand_dp")
+        val SHOW_DND_STATUS_PILL = booleanPreferencesKey("show_dnd_status_pill")
+        val SHOW_SYSTEM_MODE_PILL = booleanPreferencesKey("show_system_mode_pill")
+        val SHOW_CHARGING_ONGOING_PILL = booleanPreferencesKey("show_charging_ongoing_pill")
+        val SECONDARY_PILL_TAP_BEHAVIOR = stringPreferencesKey("secondary_pill_tap_behavior")
+        val SUPPRESS_NOTIF_ON_DND_MODE = stringPreferencesKey("suppress_notif_on_dnd_mode")
+        val VERBOSE_DIAGNOSTIC_LOGS = booleanPreferencesKey("verbose_diagnostic_logs")
         val NOTIFICATION_MODULE_ENABLED = booleanPreferencesKey("notification_module_enabled")
         val NOTIFICATION_QUICK_REPLY_ENABLED = booleanPreferencesKey("notification_quick_reply_enabled")
         val ONGOING_ACTIVITIES_ENABLED = booleanPreferencesKey("ongoing_activities_enabled")
@@ -133,6 +157,23 @@ class IslandConfigStore(private val context: Context) {
             mediaBlurBackgroundEnabled = prefs[Keys.MEDIA_BLUR_BG_ENABLED] ?: true,
             mediaBlurRadius = (prefs[Keys.MEDIA_BLUR_RADIUS] ?: 48f).coerceIn(0f, 100f),
             mediaRightTapPlayPauseEnabled = prefs[Keys.MEDIA_RIGHT_TAP_PLAY_PAUSE_ENABLED] ?: true,
+            islandSurfaceStyle = prefs[Keys.ISLAND_SURFACE_STYLE]?.takeIf {
+                it == "MINIMAL" || it == "FROSTED_GLASS" || it == "RETRO_3D"
+            } ?: "MINIMAL",
+            islandGlassOpacity = (prefs[Keys.ISLAND_GLASS_OPACITY] ?: 0.76f).coerceIn(0.45f, 0.95f),
+            islandBackdropBlurOnExpand = prefs[Keys.ISLAND_BACKDROP_BLUR_ON_EXPAND] ?: false,
+            islandRetroDepthDp = (prefs[Keys.ISLAND_RETRO_DEPTH_DP] ?: 3f).coerceIn(1.5f, 5f),
+            pullDownHitExpandDp = (prefs[Keys.PULL_DOWN_HIT_EXPAND_DP] ?: 6f).coerceIn(0f, 14f),
+            showDndStatusPill = prefs[Keys.SHOW_DND_STATUS_PILL] ?: true,
+            showSystemModePill = prefs[Keys.SHOW_SYSTEM_MODE_PILL] ?: true,
+            showChargingOngoingPill = prefs[Keys.SHOW_CHARGING_ONGOING_PILL] ?: false,
+            secondaryPillTapBehavior = prefs[Keys.SECONDARY_PILL_TAP_BEHAVIOR]?.takeIf {
+                it == "SWAP" || it == "EXPAND"
+            } ?: "SWAP",
+            suppressNotifOnDndMode = prefs[Keys.SUPPRESS_NOTIF_ON_DND_MODE]?.takeIf {
+                it == "OFF" || it == "FOLLOW_DND" || it == "SUPPRESS_ALL"
+            } ?: "FOLLOW_DND",
+            verboseDiagnosticLogs = prefs[Keys.VERBOSE_DIAGNOSTIC_LOGS] ?: false,
             notificationModuleEnabled = prefs[Keys.NOTIFICATION_MODULE_ENABLED] ?: true,
             notificationQuickReplyEnabled = prefs[Keys.NOTIFICATION_QUICK_REPLY_ENABLED] ?: true,
             ongoingActivitiesEnabled = prefs[Keys.ONGOING_ACTIVITIES_ENABLED] ?: true,
@@ -195,6 +236,23 @@ class IslandConfigStore(private val context: Context) {
             prefs[Keys.MEDIA_BLUR_BG_ENABLED] = config.mediaBlurBackgroundEnabled
             prefs[Keys.MEDIA_BLUR_RADIUS] = config.mediaBlurRadius.coerceIn(0f, 100f)
             prefs[Keys.MEDIA_RIGHT_TAP_PLAY_PAUSE_ENABLED] = config.mediaRightTapPlayPauseEnabled
+            prefs[Keys.ISLAND_SURFACE_STYLE] = when (config.islandSurfaceStyle) {
+                "FROSTED_GLASS", "RETRO_3D" -> config.islandSurfaceStyle
+                else -> "MINIMAL"
+            }
+            prefs[Keys.ISLAND_GLASS_OPACITY] = config.islandGlassOpacity.coerceIn(0.45f, 0.95f)
+            prefs[Keys.ISLAND_BACKDROP_BLUR_ON_EXPAND] = config.islandBackdropBlurOnExpand
+            prefs[Keys.ISLAND_RETRO_DEPTH_DP] = config.islandRetroDepthDp.coerceIn(1.5f, 5f)
+            prefs[Keys.PULL_DOWN_HIT_EXPAND_DP] = config.pullDownHitExpandDp.coerceIn(0f, 14f)
+            prefs[Keys.SHOW_DND_STATUS_PILL] = config.showDndStatusPill
+            prefs[Keys.SHOW_SYSTEM_MODE_PILL] = config.showSystemModePill
+            prefs[Keys.SHOW_CHARGING_ONGOING_PILL] = config.showChargingOngoingPill
+            prefs[Keys.SECONDARY_PILL_TAP_BEHAVIOR] = if (config.secondaryPillTapBehavior == "EXPAND") "EXPAND" else "SWAP"
+            prefs[Keys.SUPPRESS_NOTIF_ON_DND_MODE] = when (config.suppressNotifOnDndMode) {
+                "OFF", "SUPPRESS_ALL" -> config.suppressNotifOnDndMode
+                else -> "FOLLOW_DND"
+            }
+            prefs[Keys.VERBOSE_DIAGNOSTIC_LOGS] = config.verboseDiagnosticLogs
             prefs[Keys.NOTIFICATION_MODULE_ENABLED] = config.notificationModuleEnabled
             prefs[Keys.NOTIFICATION_QUICK_REPLY_ENABLED] = config.notificationQuickReplyEnabled
             prefs[Keys.ONGOING_ACTIVITIES_ENABLED] = config.ongoingActivitiesEnabled

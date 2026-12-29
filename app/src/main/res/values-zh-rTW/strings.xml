@@ -301,4 +301,75 @@
     <string name="pie_grant_write_settings">前往授權</string>
     <string name="pie_vis_always">常駐顯示</string>
     <string name="pie_vis_conditional">僅使用情境</string>
+
+    <string name="tab_island">動態島</string>
+    <string name="tab_settings">設定</string>
+
+    <string name="style_minimal">極簡幾何</string>
+    <string name="style_frosted_glass">毛玻璃</string>
+    <string name="style_retro_3d">Retro 3D</string>
+    <string name="ui_opacity">透明度</string>
+    <string name="ui_surface_style_title">視覺風格</string>
+    <string name="ui_glass_blur_radius">毛玻璃模糊半徑 (%1$d dp)</string>
+    <string name="ui_glass_opacity">毛玻璃透明度 (%1$d%%)</string>
+    <string name="ui_glass_backdrop_blur">手動展開時啟用背景模糊</string>
+    <string name="ui_glass_backdrop_blur_sub">僅於點擊展開時套用；被動彈窗與收合絕不模糊全螢幕</string>
+    <string name="ui_retro_depth">Retro 3D 立體厚度 (%1$.1f dp)</string>
+    <string name="ui_blur_fallback_tip">系統未啟用跨視窗模糊，自動降級為高質感半透明折射邊框。</string>
+
+    <string name="pie_subtab_appearance">外觀與尺寸</string>
+    <string name="pie_subtab_wheel_menus">輪盤與選單</string>
+    <string name="pie_handle_thickness">把手視覺厚度 (%1$.1f dp)</string>
+    <string name="pie_layer1_thickness">第一層環厚 (%1$d dp)</string>
+    <string name="pie_layer2_thickness">第二層環厚 (%1$d dp)</string>
+    <string name="pie_slider_thickness">外圈滑桿厚度 (%1$d dp)</string>
+    <string name="pie_ring_gap">圓環間距 (%1$d dp)</string>
+    <string name="pie_slot_gap">扇形間距 (%1$d dp)</string>
+    <string name="pie_sector_corner">扇形圓角 (%1$d dp)</string>
+    <string name="pie_total_sweep">扇形總張角 (%1$d°)</string>
+    <string name="pie_unselected_alpha">未選取透明度 (%1$d%%)</string>
+    <string name="pie_base_slot_alpha">底格透明度 (%1$d%%)</string>
+    <string name="pie_scrim_alpha">背景壓暗遮罩 (%1$d%%)</string>
+    <string name="pie_color_panel_bg">面板底色</string>
+    <string name="pie_color_selected_bg">選取強調色</string>
+    <string name="pie_color_slider_fill">滑桿填充色</string>
+    <string name="pie_color_icon">圖示色</string>
+    <string name="pie_preview_hover">模擬選取（Hover）</string>
+
+    <string name="island_subtab_appearance">外觀與風格</string>
+    <string name="island_subtab_notif">通知與回覆</string>
+    <string name="island_subtab_activities">活動與狀態</string>
+    <string name="island_pulldown_expand">下拉觸控延伸緩衝 (%1$d dp)</string>
+    <string name="island_show_dnd_pill">顯示勿擾狀態膠囊</string>
+    <string name="island_show_mode_pill">顯示模式與日常行程膠囊</string>
+    <string name="island_show_charging_pill">充電期間常駐顯示膠囊</string>
+    <string name="island_show_charging_pill_sub">關閉時僅在插拔瞬間顯示短暫提示</string>
+    <string name="island_secondary_tap_title">第二膠囊點擊行為</string>
+    <string name="island_secondary_tap_swap">交換至主膠囊</string>
+    <string name="island_secondary_tap_expand">直接展開</string>
+    <string name="island_dnd_suppress_title">勿擾連動關閉通知下落</string>
+    <string name="island_dnd_off">全部放行</string>
+    <string name="island_dnd_follow">跟隨勿擾</string>
+    <string name="island_dnd_suppress_all">全部靜音</string>
+
+    <string name="status_dnd_short">勿擾</string>
+    <string name="status_dnd_label">勿擾模式</string>
+    <string name="status_mode_short">模式</string>
+    <string name="status_charging_short">充電中</string>
+    <string name="status_charging_label">充電中</string>
+    <string name="ui_preview_title">即時預覽</string>
+    <string name="pie_size_title">尺寸與間距</string>
+    <string name="pie_color_title">顏色與透明度</string>
+    <string name="pie_interaction_title">互動行為</string>
+    <string name="overview_pie_title">單手扇形選單</string>
+    <string name="overview_pie_enable">啟用扇形選單</string>
+    <string name="overview_style_summary">目前風格：動態島（%1$s）· 輪盤（%2$s）</string>
+    <string name="settings_diagnostics_title">診斷與日誌</string>
+    <string name="settings_diag_log">啟用詳細診斷日誌</string>
+    <string name="settings_diag_log_sub">輸出 CoronaGesture 與 CoronaModes 至 Logcat</string>
+    <string name="settings_reset_title">重置設定</string>
+    <string name="settings_reset_island">重置動態島預設值</string>
+    <string name="settings_reset_pie">重置輪盤預設值</string>
+    <string name="settings_reset_done">已完成重置</string>
+    <string name="settings_version_info">版本 %1$s (%2$d)</string>
 </resources>

@@ -4,9 +4,9 @@ PAD: ------------------------------------------------------------------------- -
 # STATUS.md — 專案進度與交接紀錄
 
 - **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
-- **目前版本**：`0.4.1-phase3h`（`versionCode = 8`）
-- **目前階段**：Phase 3H（三星碼表走秒與暫停按鈕偵測、Quick Share 進行中 `indeterminate` 與結果自動收合、生物辨識寬限期/去重/熄屏重置/診斷補強、Shizuku 單一回呼與 IO 執行緒、UI 邊角修復已完成；保留既有 Phase 4A 單手輪盤，已通過 `assembleDebug`）
-- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3H + Phase 4A）
+- **目前版本**：`0.5.0-phase4b`（`versionCode = 9`）
+- **目前階段**：Phase 4B（`SurfaceStyle` 三風格架構 `MINIMAL` / `FROSTED_GLASS` / `RETRO_3D`、33 枚統一圓角幾何圖示、Pie 幾何／渲染重構、動態島材質／下拉與狀態膠囊／勿擾連動、4-Tab UI 整併已完成並通過 `assembleDebug`）
+- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 4B）
 
 ## 已完成項目
 - [x] Phase 1–3B.1 核心功能（動態島、媒體控制、通知與 `RemoteInput`、進行中活動解析、Priority Queue、Split Island、硬體回饋、`SpringAnimation`、智慧避讓、前相機孔安全區、模糊封面、中英雙語即時切換、Energy Ring、Edge Lighting）。
@@ -104,11 +104,34 @@ PAD: ------------------------------------------------------------------------- -
   - **任務 4（Shizuku 收斂）**：`MainActivity.kt`、`services/ShizukuBridge.kt`、`ui/FeaturesTab.kt`、`services/UnifiedAccessibilityService.kt` 移除重複的 `Shizuku.OnRequestPermissionResultListener` 與未使用的 `shizukuAvailable` / `permissionRequestInFlight`、`grantWriteSecureSettingsViaShizuku()` 改於 `Dispatchers.IO` 執行、重試／成功時清除過期 `verifyMessage`，並於 `ShizukuBridge.statusFlow` 變為 `AUTHORIZED` 時自動補觸發 Heads-up 抑制。
   - **任務 5（UI 邊角與維護）**：`island/DynamicIslandView.kt` 回覆中保留 `notifActionsContainer`、`miniMediaTouchArea` 旗標移至 listener 後並轉交長按、對齊收合列內距為 `8dp`、`forceIdleAndClose()` 補 `onOverlayCoveringCutoutChanged(false)`、補 `secondaryPillContainer.layoutParams = lp`；`ui/FeaturesTab.kt` 補齊子控制項停用條件並將 `splitPillSide` 改為 `FilledTonalButton`；`.gitignore` 補排除 `local.properties` 與 `repomix-output_*.md`。
 
-## 驗證方式
-- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR），`BUILD SUCCESSFUL in 1m 26s`（10 executed, 26 up-to-date），exit code 0。
-- 無新增編譯錯誤或警告；僅既有 `IslandActivity.kt` `@StringRes` 提示、`DynamicIslandView.kt` 第 2348 行 `ViewCompat.getWindowInsetsController` deprecation 提示及 AGP 9.0/10.0 deprecation 警告。
+- [x] **Phase 4B（`0.5.0-phase4b`，`versionCode = 9`）**：
+  - **Batch 1（風格核心、圖示系統與共用 UI）**：
+    - 新增 `core/model/SurfaceStyle.kt`（`MINIMAL` / `FROSTED_GLASS` / `RETRO_3D` 與 `SurfaceStyleCompat` 跨視窗模糊偵測、光影色票推算）。
+    - 新增 `core/util/CoronaHaptics.kt`（API 31+ `VibratorManager` / API 33+ `USAGE_TOUCH`）並補上 `VIBRATE` 權限。
+    - 新增 33 枚統一 `24×24` 圓角幾何向量圖示 `res/drawable/ic_corona_*.xml`；`pie/ActionRegistry.kt` 與 `OuterSliderController` 補齊 `iconRes()`。
+    - 升級 `ui/Components.kt`（`CoronaSectionCard`、`CoronaSegmentedBar`、`CoronaSliderRow`、`CoronaColorSwatchRow`、`CoronaStylePickerRow`、`CoronaToggleRow`）。
+  - **Batch 2（Pie 輪盤幾何與策略渲染重構）**：
+    - 擴充 `core/model/PieModels.kt` 與 `core/data/PieConfigStore.kt`（風格、模糊半徑、Retro 3D 厚度、獨立環厚／間距／圓角／張角、配色與透明度，相容舊 JSON）。
+    - 修復 `pie/EdgeHandleView.kt` 獨立視覺厚度 `handleBarThicknessDp`。
+    - 新增 `pie/PieGeometry.kt`（`PieLayoutMetrics`、`buildRoundedSectorPath()`）與 `pie/PieSurfaceRenderer.kt`（三風格策略渲染器，`onDraw()` 零配置）。
+    - 重構 `pie/PieMenuView.kt` 全面使用共用幾何／渲染器與 Hover 聚焦半透明。
+  - **Batch 3（動態島材質、狀態膠囊、下拉與勿擾連動）**：
+    - 擴充 `core/data/IslandConfigStore.kt`、`core/bus/CoronaEventBus.kt`（`DndState`、`SystemModeState`）。
+    - 新增 `island/IslandSurfaceDecorator.kt`（`IslandCapsuleDrawable` 與按鈕／Retro 3D 按壓下沉回饋）。
+    - 更新 `services/SystemEventReceiver.kt`（勿擾狀態廣播）、`services/UnifiedNotificationListener.kt`（`com.samsung.android.app.routines` 模式偵測與勿擾通知抑制）、`services/UnifiedAccessibilityService.kt`（`FLAG_BLUR_BEHIND` 動態模糊與即時收合清除、拖曳保護）。
+    - 更新 `island/DynamicIslandView.kt`（改用 `IslandCapsuleDrawable`、狀態膠囊 DND/模式/充電、第二膠囊交換或展開、收合下拉與水平滑動切換候選項目、展開時背景模糊控管）。
+  - **Batch 4（4-Tab UI 整併與文件同步）**：
+    - 替換 `ui/pie/PieWheelEditor.kt`、`PieMenusEditor.kt`、`PieOuterRingEditor.kt` 純文字元為 `ic_corona_*` 向量圖示，並升級即時幾何預覽與模擬選取開關。
+    - 重構 `ui/pie/PieTab.kt`（4 分段：把手與互動／外觀與尺寸／輪盤與選單／外圈調整環）。
+    - 新增 `ui/island/IslandTab.kt`（3 分段整合 `AppearanceTab` 與 `FeaturesTab` 及新增設定）與 `ui/settings/SettingsTab.kt`（語言、診斷日誌、重置預設值、版本資訊）。
+    - 更新 `ui/OverviewTab.kt`（雙主開關、風格摘要、權限檢查表）與 `MainActivity.kt`（4-Tab：總覽／動態島／輪盤／設定）。
+    - 更新 `app/build.gradle.kts`（`versionCode = 9`、`versionName = "0.5.0-phase4b"`）、`docs/SPEC.md`、`docs/ARCHITECTURE.md`（正式開放 `SurfaceStyle` 並記錄策略解耦原則）。
 
-## 下一步（實機驗證 Phase 3H + Phase 4A）
+## 驗證方式
+- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR），`BUILD SUCCESSFUL in 45s`（6 executed, 30 up-to-date），exit code 0。
+- 無新增編譯錯誤或警告；僅既有 `IslandActivity.kt` `@StringRes` 提示（KT-73255）、`DynamicIslandView.kt` 第 2559 行 `ViewCompat.getWindowInsetsController` deprecation 提示及 AGP 9.0/10.0 deprecation 警告。
+
+## 下一步（實機驗證 Phase 4B）
 1. 在 Galaxy A56 5G 實機驗證 Phase 3H：
    - 三星碼表自動走秒、暫停／繼續切換、Lap 不跳秒（`adb logcat -s CoronaTimer`）。
    - Quick Share 等待／傳送顯示流動進度條，完成／失敗 `3s` 自動收合，且尊重黑白名單（`adb logcat -s CoronaQuickShare`）。

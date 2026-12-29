@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.model.ActivityType
@@ -39,6 +40,25 @@ object ActionRegistry {
         PieActionId.VOLUME_UP -> R.string.pie_action_volume_up
         PieActionId.VOLUME_DOWN -> R.string.pie_action_volume_down
         PieActionId.SPLIT_SCREEN -> R.string.pie_action_split_screen
+    }
+
+    @DrawableRes
+    fun iconRes(action: PieActionId): Int = when (action) {
+        PieActionId.BACK -> R.drawable.ic_corona_back
+        PieActionId.HOME -> R.drawable.ic_corona_home
+        PieActionId.RECENTS -> R.drawable.ic_corona_recents
+        PieActionId.NOTIFICATIONS -> R.drawable.ic_corona_notifications
+        PieActionId.QUICK_SETTINGS -> R.drawable.ic_corona_quick_settings
+        PieActionId.LOCK_SCREEN -> R.drawable.ic_corona_lock
+        PieActionId.TAKE_SCREENSHOT -> R.drawable.ic_corona_screenshot
+        PieActionId.POWER_DIALOG -> R.drawable.ic_corona_power
+        PieActionId.TORCH -> R.drawable.ic_corona_torch
+        PieActionId.MEDIA_PLAY_PAUSE -> R.drawable.ic_corona_play_pause
+        PieActionId.MEDIA_NEXT -> R.drawable.ic_corona_next
+        PieActionId.MEDIA_PREV -> R.drawable.ic_corona_prev
+        PieActionId.VOLUME_UP -> R.drawable.ic_corona_vol_up
+        PieActionId.VOLUME_DOWN -> R.drawable.ic_corona_vol_down
+        PieActionId.SPLIT_SCREEN -> R.drawable.ic_corona_split
     }
 
     fun shortGlyph(action: PieActionId): String = when (action) {
@@ -165,6 +185,15 @@ object OuterSliderController {
         OuterSliderType.VOICE_CALL_VOLUME -> R.string.pie_slider_voice_call_volume
         OuterSliderType.RING_VOLUME -> R.string.pie_slider_ring_volume
         OuterSliderType.ALARM_VOLUME -> R.string.pie_slider_alarm_volume
+    }
+
+    @DrawableRes
+    fun iconRes(type: OuterSliderType): Int = when (type) {
+        OuterSliderType.BRIGHTNESS -> R.drawable.ic_corona_brightness
+        OuterSliderType.MEDIA_VOLUME -> R.drawable.ic_corona_media_vol
+        OuterSliderType.VOICE_CALL_VOLUME -> R.drawable.ic_corona_call_vol
+        OuterSliderType.RING_VOLUME -> R.drawable.ic_corona_ring_vol
+        OuterSliderType.ALARM_VOLUME -> R.drawable.ic_corona_alarm_vol
     }
 
     fun shortGlyph(type: OuterSliderType): String = when (type) {

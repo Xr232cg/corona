@@ -5,16 +5,17 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import androidx.core.content.ContextCompat
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.model.Layer1ExpandBehavior
 import com.xr232cg.corona.core.model.MenuTriggerMode
@@ -25,10 +26,13 @@ import com.xr232cg.corona.core.model.PieSide
 import com.xr232cg.corona.core.model.PieSlotItem
 import com.xr232cg.corona.core.model.PieSlotType
 import com.xr232cg.corona.core.model.SliderVisibilityMode
+import com.xr232cg.corona.core.model.SurfaceStyle
+import com.xr232cg.corona.core.model.SurfaceStyleCompat
+import com.xr232cg.corona.core.util.CoronaHaptics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -37,7 +41,8 @@ import kotlin.math.sin
 class PieMenuView(
     context: Context,
     private val onExecuteAction: (PieActionId) -> Unit,
-    private val onClosed: () -> Unit
+    private val onClosed: () -> Unit,
+    private val onBlurStateChanged: (enabled: Boolean, radiusDp: Float) -> Unit = { _, _ -> }
 ) : View(context) {
 
     private enum class UiState {
@@ -48,12 +53,10 @@ class PieMenuView(
     }
 
     private companion object {
-        const val TOTAL_SWEEP_DEG = 164f
         const val SLIDER_GAP_DEG = 8f
         const val SLIDER_END_BUFFER_DEG = 3f
         const val SLIDER_LOCK_ANGLE_DEG = 4f
         const val SLIDER_LOCK_DWELL_MS = 80L
-        const val SLOT_GAP_DEG = 2.2f
     }
 
     private val density = resources.displayMetrics.density
@@ -61,6 +64,11 @@ class PieMenuView(
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.US)
 
     private var config = PieConfig.default()
+    private var rendererStyle: SurfaceStyle = config.global.surfaceStyle
+    private var renderer: PieSurfaceRenderer = PieSurfaceRenderer.create(rendererStyle)
+    private var metrics = PieLayoutMetrics.compute(config.global, density, hasSliders = true)
+    private var blurSupported = SurfaceStyleCompat.isCrossWindowBlurSupported(context)
+
     private var state = UiState.CLOSED
     private var activeSide = PieSide.RIGHT
     private var centerX = 0f
@@ -88,43 +96,15 @@ class PieMenuView(
 
     private var tooltipText = ""
     private var cachedTimeText = "12:00"
-    private var lastTouchRawX = 0f
-    private var lastTouchRawY = 0f
     private var clickModeLocked = false
 
     private val screenLoc = IntArray(2)
+    private val sectorPath = Path()
+    private val tempOval = RectF()
     private val arcRect = RectF()
-    private val innerArcRect = RectF()
     private val tooltipRect = RectF()
-
-    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#88000000")
-        style = Paint.Style.FILL
-    }
-    private val ringBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#E6141418")
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.BUTT
-    }
-    private val ringHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF2F6BFF")
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.BUTT
-    }
-    private val ringBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#33FFFFFF")
-        style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
-    }
-    private val sliderTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#CC1C1C22")
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val sliderFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF0A84FF")
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
+    private val tooltipMeasurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 13f * density
     }
     private val dwellArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#FF30D158")
@@ -132,40 +112,11 @@ class PieMenuView(
         strokeWidth = 3f * density
         strokeCap = Paint.Cap.ROUND
     }
-    private val centerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#EE111115")
-        style = Paint.Style.FILL
-    }
     private val menuDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#FF64D2FF")
         style = Paint.Style.FILL
     }
-    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.DEFAULT_BOLD
-    }
-    private val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = 13f * density
-        typeface = Typeface.DEFAULT_BOLD
-    }
-    private val tooltipBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F00A0A0D")
-        style = Paint.Style.FILL
-    }
-    private val tooltipBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#33FFFFFF")
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-    }
-    private val tooltipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = 13f * density
-        typeface = Typeface.DEFAULT_BOLD
-    }
+    private val iconCache = HashMap<Int, Drawable?>()
 
     private val openAnimator = ValueAnimator().apply {
         duration = 180L
@@ -207,13 +158,35 @@ class PieMenuView(
 
     fun applyConfig(newConfig: PieConfig) {
         config = newConfig
+        blurSupported = SurfaceStyleCompat.isCrossWindowBlurSupported(context)
+        if (rendererStyle != newConfig.global.surfaceStyle) {
+            rendererStyle = newConfig.global.surfaceStyle
+            renderer = PieSurfaceRenderer.create(rendererStyle)
+        }
+        dwellArcPaint.color = newConfig.global.dwellArcColor.toInt()
+        metrics = PieLayoutMetrics.compute(newConfig.global, density, hasSliders = visibleSliders.isNotEmpty())
+        renderer.onConfigOrSizeChanged(newConfig.global, density, blurSupported, width, height)
         if (state != UiState.CLOSED) {
             refreshDataForCurrentSide()
+            syncWindowBlur()
             invalidate()
         }
     }
 
+    private fun getCachedIcon(resId: Int): Drawable? {
+        return iconCache.getOrPut(resId) {
+            ContextCompat.getDrawable(context, resId)?.mutate()
+        }
+    }
+
     fun isOpen(): Boolean = state != UiState.CLOSED
+
+    private fun syncWindowBlur() {
+        val wantBlur = state != UiState.CLOSED &&
+            config.global.surfaceStyle == SurfaceStyle.FROSTED_GLASS &&
+            blurSupported
+        onBlurStateChanged(wantBlur, config.global.glassBlurRadiusDp)
+    }
 
     fun open(side: PieSide, anchorRawY: Float) {
         cachedAnimScale = Settings.Global.getFloat(
@@ -221,6 +194,7 @@ class PieMenuView(
             Settings.Global.ANIMATOR_DURATION_SCALE,
             1f
         )
+        blurSupported = SurfaceStyleCompat.isCrossWindowBlurSupported(context)
         activeSide = side
         clickModeLocked = false
         cancelDwell()
@@ -234,15 +208,19 @@ class PieMenuView(
         tooltipText = ""
         cachedTimeText = timeFormat.format(Date())
 
+        refreshDataForCurrentSide()
+        metrics = PieLayoutMetrics.compute(config.global, density, hasSliders = visibleSliders.isNotEmpty())
+        renderer.onConfigOrSizeChanged(config.global, density, blurSupported, width, height)
+
         val w = if (width > 0) width else resources.displayMetrics.widthPixels
         val h = if (height > 0) height else resources.displayMetrics.heightPixels
-        val maxR = wheelRadiusPx() + 78f * density
+        val padR = metrics.outermostR + 12f * density
         centerX = if (side == PieSide.RIGHT) w.toFloat() else 0f
-        centerY = anchorRawY.coerceIn(maxR, (h - maxR).coerceAtLeast(maxR))
+        centerY = anchorRawY.coerceIn(padR, (h - padR).coerceAtLeast(padR))
 
-        refreshDataForCurrentSide()
         state = UiState.LAYER1_ACTIVE
         visibility = VISIBLE
+        syncWindowBlur()
 
         openAnimator.cancel()
         if (cachedAnimScale <= 0f) {
@@ -271,6 +249,7 @@ class PieMenuView(
         openProgress = 0f
         layer2Progress = 0f
         tooltipText = ""
+        onBlurStateChanged(false, 0f)
         visibility = GONE
         onClosed()
     }
@@ -332,8 +311,6 @@ class PieMenuView(
 
     fun onExternalPointerMove(rawX: Float, rawY: Float) {
         if (state == UiState.CLOSED) return
-        lastTouchRawX = rawX
-        lastTouchRawY = rawY
         handlePointerPosition(rawX, rawY)
     }
 
@@ -360,7 +337,6 @@ class PieMenuView(
             return
         }
 
-        // LAYER1_ACTIVE
         val slot = layer1Slots.getOrNull(hoveredLayer1Index)
         if (slot == null) {
             closeImmediately()
@@ -397,12 +373,10 @@ class PieMenuView(
                         closeImmediately()
                         return true
                     }
-                    if (dist > deadZoneRadiusPx() && dist < wheelRadiusPx()) {
+                    if (dist > metrics.deadR && dist < metrics.l1OuterR) {
                         closeLayer2Menu()
                         return true
                     }
-                    closeImmediately()
-                    return true
                 }
                 closeImmediately()
                 return true
@@ -417,18 +391,10 @@ class PieMenuView(
 
     private fun handlePointerPosition(rawX: Float, rawY: Float) {
         getLocationOnScreen(screenLoc)
-        val localX = rawX - screenLoc[0]
-        val localY = rawY - screenLoc[1]
-        val dx = localX - centerX
-        val dy = localY - centerY
+        val dx = (rawX - screenLoc[0]) - centerX
+        val dy = (rawY - screenLoc[1]) - centerY
         val dist = hypot(dx, dy)
         val angleDeg = normalizeAngleForSide(Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat())
-
-        val deadR = deadZoneRadiusPx()
-        val wheelR = wheelRadiusPx()
-        val outerInnerR = wheelR + 8f * density
-        val outerOuterR = wheelR + 50f * density
-        val l2OuterR = wheelR + 78f * density
 
         // Locked slider ignores radius drift until finger lifts
         if (state == UiState.OUTER_SLIDER_LOCKED && lockedSliderIndex in visibleSliders.indices) {
@@ -437,7 +403,7 @@ class PieMenuView(
         }
 
         // In dead zone
-        if (dist <= deadR) {
+        if (dist <= metrics.deadR) {
             cancelDwell()
             hoveredLayer1Index = -1
             hoveredLayer2Index = -1
@@ -449,9 +415,9 @@ class PieMenuView(
 
         // Layer 2 open handling
         if (state == UiState.LAYER2_MENU_OPEN) {
-            if (dist < wheelR && !clickModeLocked) {
+            if (dist < metrics.l1OuterR && !clickModeLocked) {
                 closeLayer2Menu()
-            } else if (dist in outerInnerR..l2OuterR && layer2Items.isNotEmpty()) {
+            } else if (dist in metrics.l2InnerR..metrics.l2OuterR && layer2Items.isNotEmpty()) {
                 val idx = angleToIndex(angleDeg, layer2Items.size)
                 if (idx != hoveredLayer2Index) {
                     hoveredLayer2Index = idx
@@ -468,8 +434,8 @@ class PieMenuView(
             }
         }
 
-        // In outer slider ring — immediately cancel any Layer 1 menu dwell!
-        if (visibleSliders.isNotEmpty() && dist in outerInnerR..outerOuterR) {
+        // Outer slider ring — immediately cancel any Layer 1 dwell!
+        if (visibleSliders.isNotEmpty() && dist in metrics.outerInnerR..(metrics.outerOuterR + 10f * density)) {
             cancelDwell()
             hoveredLayer1Index = -1
             val sIdx = angleToSliderIndex(angleDeg, visibleSliders.size)
@@ -480,7 +446,7 @@ class PieMenuView(
                     sliderEnterAngleDeg = angleDeg
                     sliderEnterTimeMs = now
                 }
-                val movedDeg = kotlin.math.abs(angleDeg - sliderEnterAngleDeg)
+                val movedDeg = abs(angleDeg - sliderEnterAngleDeg)
                 val dwelledMs = now - sliderEnterTimeMs
                 if (movedDeg >= SLIDER_LOCK_ANGLE_DEG || dwelledMs >= SLIDER_LOCK_DWELL_MS) {
                     state = UiState.OUTER_SLIDER_LOCKED
@@ -500,9 +466,9 @@ class PieMenuView(
             return
         }
 
-        // In Layer 1 wheel
+        // Layer 1 wheel
         hoveredSliderIndex = -1
-        if (dist in deadR..wheelR && layer1Slots.isNotEmpty()) {
+        if (dist in metrics.deadR..metrics.l1OuterR && layer1Slots.isNotEmpty()) {
             val idx = angleToIndex(angleDeg, layer1Slots.size)
             if (idx != hoveredLayer1Index) {
                 hoveredLayer1Index = idx
@@ -532,11 +498,10 @@ class PieMenuView(
         val count = visibleSliders.size
         if (index !in 0 until count) return
         val totalGap = SLIDER_GAP_DEG * (count - 1)
-        val segSweep = ((TOTAL_SWEEP_DEG - totalGap) / count).coerceAtLeast(10f)
+        val segSweep = ((metrics.totalSweepDeg - totalGap) / count).coerceAtLeast(10f)
         val segStart = startAngleOffset() + index * (segSweep + SLIDER_GAP_DEG) + SLIDER_END_BUFFER_DEG
         val segEnd = segStart + (segSweep - SLIDER_END_BUFFER_DEG * 2f).coerceAtLeast(4f)
         val fraction = ((angleDeg - segStart) / (segEnd - segStart)).coerceIn(0f, 1f)
-        // Right side top-to-bottom reads more naturally inverted so top = 100%
         val oriented = if (activeSide == PieSide.RIGHT) fraction else 1f - fraction
         sliderFractions[index] = oriented
         val slider = visibleSliders[index]
@@ -550,13 +515,10 @@ class PieMenuView(
         return hypot(rawX - screenLoc[0] - centerX, rawY - screenLoc[1] - centerY)
     }
 
-    private fun startAngleOffset(): Float = -TOTAL_SWEEP_DEG * 0.5f
+    private fun startAngleOffset(): Float = -metrics.totalSweepDeg * 0.5f
 
     private fun normalizeAngleForSide(rawDeg: Float): Float {
-        return if (activeSide == PieSide.LEFT) {
-            rawDeg
-        } else {
-            // Mirror around 180 deg so [-82, +82] represents top..bottom symmetrically
+        return if (activeSide == PieSide.LEFT) rawDeg else {
             var shifted = rawDeg - 180f
             while (shifted > 180f) shifted -= 360f
             while (shifted < -180f) shifted += 360f
@@ -564,24 +526,21 @@ class PieMenuView(
         }
     }
 
-    private fun localToCanvasAngle(symDeg: Float): Float {
-        return if (activeSide == PieSide.LEFT) symDeg else 180f + symDeg
-    }
+    private fun localToCanvasAngle(symDeg: Float): Float =
+        if (activeSide == PieSide.LEFT) symDeg else 180f + symDeg
 
     private fun angleToIndex(symDeg: Float, count: Int): Int {
-        val start = startAngleOffset()
-        val frac = ((symDeg - start) / TOTAL_SWEEP_DEG).coerceIn(0f, 0.9999f)
+        val frac = ((symDeg - startAngleOffset()) / metrics.totalSweepDeg).coerceIn(0f, 0.9999f)
         return (frac * count).toInt().coerceIn(0, count - 1)
     }
 
     private fun angleToSliderIndex(symDeg: Float, count: Int): Int {
         val totalGap = SLIDER_GAP_DEG * (count - 1)
-        val segSweep = (TOTAL_SWEEP_DEG - totalGap) / count
+        val segSweep = (metrics.totalSweepDeg - totalGap) / count
         val start = startAngleOffset()
         for (i in 0 until count) {
             val s = start + i * (segSweep + SLIDER_GAP_DEG)
-            val e = s + segSweep
-            if (symDeg in s..e) return i
+            if (symDeg in s..(s + segSweep)) return i
         }
         return -1
     }
@@ -589,33 +548,27 @@ class PieMenuView(
     private fun resolveSlotLabel(slot: PieSlotItem): String {
         if (slot.customLabel.isNotBlank()) return slot.customLabel
         return when (slot.type) {
-            PieSlotType.ACTION -> {
-                val act = ActionRegistry.actionByName(slot.targetId)
-                if (act != null) context.getString(ActionRegistry.labelRes(act)) else slot.targetId
-            }
-            PieSlotType.MENU_REF -> {
-                config.menus.firstOrNull { it.id == slot.targetId }?.name ?: slot.targetId
-            }
+            PieSlotType.ACTION -> ActionRegistry.actionByName(slot.targetId)
+                ?.let { context.getString(ActionRegistry.labelRes(it)) } ?: slot.targetId
+            PieSlotType.MENU_REF -> config.menus.firstOrNull { it.id == slot.targetId }?.name ?: slot.targetId
         }
     }
 
-    private fun resolveSlotGlyph(slot: PieSlotItem): String {
+    private fun resolveSlotIconRes(slot: PieSlotItem): Int {
         return when (slot.type) {
-            PieSlotType.ACTION -> {
-                val act = ActionRegistry.actionByName(slot.targetId)
-                if (act != null) ActionRegistry.shortGlyph(act) else "•"
-            }
-            PieSlotType.MENU_REF -> "⊞"
+            PieSlotType.ACTION -> ActionRegistry.actionByName(slot.targetId)
+                ?.let { ActionRegistry.iconRes(it) } ?: R.drawable.ic_corona_menu_grid
+            PieSlotType.MENU_REF -> R.drawable.ic_corona_menu_grid
         }
     }
-
-    private fun wheelRadiusPx(): Float = config.global.wheelRadiusDp * density
-    private fun deadZoneRadiusPx(): Float = config.global.deadZoneRadiusDp * density
 
     private fun vibrateTick() {
-        if (config.global.hapticEnabled) {
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        }
+        CoronaHaptics.tick(context, this, config.global.hapticEnabled)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        renderer.onConfigOrSizeChanged(config.global, density, blurSupported, w, h)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -623,13 +576,7 @@ class PieMenuView(
         if (state == UiState.CLOSED) return
 
         val p = openProgress.coerceIn(0f, 1f)
-        scrimPaint.alpha = (130 * p).toInt().coerceIn(0, 140)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
-
-        val deadR = deadZoneRadiusPx() * p
-        val wheelR = wheelRadiusPx() * p
-        val l1Thickness = (wheelR - deadR).coerceAtLeast(1f)
-        val l1MidR = deadR + l1Thickness * 0.5f
+        renderer.drawScrim(canvas, width.toFloat(), height.toFloat(), p)
 
         val l1AlphaFactor = when {
             state == UiState.LAYER2_MENU_OPEN || layer2Progress > 0.01f -> {
@@ -638,153 +585,153 @@ class PieMenuView(
             }
             else -> 1f
         }
+        val hasAnySelection = hoveredLayer1Index >= 0 || hoveredLayer2Index >= 0 ||
+            hoveredSliderIndex >= 0 || state == UiState.OUTER_SLIDER_LOCKED
+        val dimFactor = config.global.unselectedAlpha
+        val iconTint = config.global.iconColor.toInt()
 
-        // 1. Layer 1 Wheel
+        canvas.save()
+        canvas.scale(p, p, centerX, centerY)
+
+        // 1. Layer 1 rounded sectors
         if (layer1Slots.isNotEmpty() && l1AlphaFactor > 0.02f) {
             val count = layer1Slots.size
-            val slotSweep = TOTAL_SWEEP_DEG / count
-            val drawSweep = (slotSweep - SLOT_GAP_DEG).coerceAtLeast(4f)
-            ringBgPaint.strokeWidth = l1Thickness
-            ringHighlightPaint.strokeWidth = l1Thickness
-            arcRect.set(centerX - l1MidR, centerY - l1MidR, centerX + l1MidR, centerY + l1MidR)
-            glyphPaint.textSize = 18f * density
+            val slotSweep = metrics.totalSweepDeg / count
+            val thickness = (metrics.l1OuterR - metrics.l1InnerR).coerceAtLeast(1f)
+            val l1MidR = metrics.l1InnerR + thickness * 0.5f
+            val iconHalf = ((thickness * 0.36f).coerceIn(16f * density, 26f * density) * 0.5f).toInt()
 
             for (i in 0 until count) {
                 val slot = layer1Slots[i]
-                val symStart = startAngleOffset() + i * slotSweep + SLOT_GAP_DEG * 0.5f
-                val canvasStart = localToCanvasAngle(symStart)
-                val isHovered = i == hoveredLayer1Index && state == UiState.LAYER1_ACTIVE
+                val symStart = startAngleOffset() + i * slotSweep
+                val cStart = localToCanvasAngle(symStart)
+                val cEnd = cStart + slotSweep
+                val midRad = Math.toRadians((cStart + cEnd) * 0.5)
+                val isSelected = i == hoveredLayer1Index && state == UiState.LAYER1_ACTIVE
+                val slotAlpha = l1AlphaFactor * (if (hasAnySelection && !isSelected && state == UiState.LAYER1_ACTIVE) dimFactor else 1f)
 
-                val paint = if (isHovered) ringHighlightPaint else ringBgPaint
-                paint.alpha = ((if (isHovered) 245 else 225) * p * l1AlphaFactor).toInt().coerceIn(0, 255)
-                canvas.drawArc(arcRect, canvasStart, drawSweep, false, paint)
+                PieGeometry.buildRoundedSectorPath(
+                    sectorPath, tempOval, centerX, centerY,
+                    metrics.l1InnerR, metrics.l1OuterR, cStart, cEnd,
+                    metrics.slotGapPx, metrics.sectorCornerPx
+                )
+                renderer.drawSector(canvas, sectorPath, centerX, centerY, midRad, metrics.l1InnerR, metrics.l1OuterR, isSelected, slotAlpha)
 
-                // Dwell progress arc for MENU_REF
                 if (i == dwellTargetIndex && dwellProgress > 0.01f) {
-                    innerArcRect.set(centerX - wheelR, centerY - wheelR, centerX + wheelR, centerY + wheelR)
-                    dwellArcPaint.alpha = (255 * p).toInt()
-                    canvas.drawArc(innerArcRect, canvasStart, drawSweep * dwellProgress, false, dwellArcPaint)
+                    tempOval.set(centerX - metrics.l1OuterR, centerY - metrics.l1OuterR, centerX + metrics.l1OuterR, centerY + metrics.l1OuterR)
+                    dwellArcPaint.alpha = 255
+                    canvas.drawArc(tempOval, cStart, slotSweep * dwellProgress, false, dwellArcPaint)
                 }
 
-                // Glyph
-                val midAngleRad = Math.toRadians(localToCanvasAngle(symStart + drawSweep * 0.5f).toDouble())
-                val gx = centerX + cos(midAngleRad).toFloat() * l1MidR
-                val gy = centerY + sin(midAngleRad).toFloat() * l1MidR + 6f * density
-                glyphPaint.alpha = (255 * p * l1AlphaFactor).toInt().coerceIn(0, 255)
-                canvas.drawText(resolveSlotGlyph(slot), gx, gy, glyphPaint)
+                val ix = (centerX + cos(midRad).toFloat() * l1MidR).toInt()
+                val iy = (centerY + sin(midRad).toFloat() * l1MidR).toInt()
+                getCachedIcon(resolveSlotIconRes(slot))?.let { d ->
+                    d.setTint(iconTint)
+                    d.alpha = (255 * slotAlpha).toInt().coerceIn(0, 255)
+                    d.setBounds(ix - iconHalf, iy - iconHalf, ix + iconHalf, iy + iconHalf)
+                    d.draw(canvas)
+                }
 
-                // Small indicator dot for MENU_REF slots
                 if (slot.type == PieSlotType.MENU_REF) {
-                    val dotR = wheelR - 7f * density
-                    val dx = centerX + cos(midAngleRad).toFloat() * dotR
-                    val dy = centerY + sin(midAngleRad).toFloat() * dotR
-                    menuDotPaint.alpha = (255 * p * l1AlphaFactor).toInt().coerceIn(0, 255)
-                    canvas.drawCircle(dx, dy, 3.2f * density, menuDotPaint)
+                    val dotR = metrics.l1OuterR - 7f * density
+                    menuDotPaint.alpha = (255 * slotAlpha).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(
+                        centerX + cos(midRad).toFloat() * dotR,
+                        centerY + sin(midRad).toFloat() * dotR,
+                        3.0f * density,
+                        menuDotPaint
+                    )
                 }
             }
         }
 
-        // 2. Outer Ring Sliders (faded out when Layer 2 menu is open)
-        val sliderAlpha = (1f - layer2Progress).coerceIn(0f, 1f) * p
-        if (visibleSliders.isNotEmpty() && sliderAlpha > 0.02f) {
+        // 2. Outer Ring Sliders
+        val sliderBaseAlpha = (1f - layer2Progress).coerceIn(0f, 1f)
+        if (visibleSliders.isNotEmpty() && sliderBaseAlpha > 0.02f) {
             val count = visibleSliders.size
             val totalGap = SLIDER_GAP_DEG * (count - 1)
-            val segSweep = (TOTAL_SWEEP_DEG - totalGap) / count
-            val sliderMidR = wheelR + 28f * density
-            val sliderStroke = 18f * density
-            sliderTrackPaint.strokeWidth = sliderStroke
-            sliderFillPaint.strokeWidth = sliderStroke
-            arcRect.set(
-                centerX - sliderMidR,
-                centerY - sliderMidR,
-                centerX + sliderMidR,
-                centerY + sliderMidR
-            )
-            glyphPaint.textSize = 11f * density
+            val segSweep = (metrics.totalSweepDeg - totalGap) / count
+            val sliderMidR = (metrics.outerInnerR + metrics.outerOuterR) * 0.5f
+            arcRect.set(centerX - sliderMidR, centerY - sliderMidR, centerX + sliderMidR, centerY + sliderMidR)
+            val sIconHalf = (minOf(metrics.sliderStrokePx * 0.58f, 14f * density) * 0.5f).toInt()
 
             for (i in 0 until count) {
                 val slider = visibleSliders[i]
                 val symStart = startAngleOffset() + i * (segSweep + SLIDER_GAP_DEG)
-                val canvasStart = localToCanvasAngle(symStart)
+                val cStart = localToCanvasAngle(symStart)
                 val isLocked = state == UiState.OUTER_SLIDER_LOCKED && i == lockedSliderIndex
-                val isHovered = i == hoveredSliderIndex || isLocked
-
-                sliderTrackPaint.alpha = ((if (isHovered) 235 else 190) * sliderAlpha).toInt().coerceIn(0, 255)
-                canvas.drawArc(arcRect, canvasStart, segSweep, false, sliderTrackPaint)
-
+                val isSel = isLocked || i == hoveredSliderIndex
+                val aFactor = sliderBaseAlpha * (if (hasAnySelection && !isSel) dimFactor else 1f)
                 val frac = sliderFractions[i].coerceIn(0f, 1f)
                 val fillSweep = segSweep * frac
-                val fillStart = if (activeSide == PieSide.RIGHT) canvasStart else canvasStart + segSweep - fillSweep
-                sliderFillPaint.alpha = ((if (isLocked) 255 else 210) * sliderAlpha).toInt().coerceIn(0, 255)
-                if (fillSweep > 0.5f) {
-                    canvas.drawArc(arcRect, fillStart, fillSweep, false, sliderFillPaint)
-                }
+                val fillStart = if (activeSide == PieSide.RIGHT) cStart else cStart + segSweep - fillSweep
 
-                val midRad = Math.toRadians(localToCanvasAngle(symStart + segSweep * 0.5f).toDouble())
-                val gx = centerX + cos(midRad).toFloat() * sliderMidR
-                val gy = centerY + sin(midRad).toFloat() * sliderMidR + 4f * density
-                glyphPaint.alpha = (255 * sliderAlpha).toInt().coerceIn(0, 255)
-                canvas.drawText(OuterSliderController.shortGlyph(slider.type), gx, gy, glyphPaint)
+                renderer.drawSliderTrackAndFill(
+                    canvas, arcRect, cStart, segSweep, fillStart, fillSweep,
+                    metrics.sliderStrokePx, isLocked, aFactor
+                )
+
+                val midRad = Math.toRadians(cStart + segSweep * 0.5)
+                val ix = (centerX + cos(midRad).toFloat() * sliderMidR).toInt()
+                val iy = (centerY + sin(midRad).toFloat() * sliderMidR).toInt()
+                getCachedIcon(OuterSliderController.iconRes(slider.type))?.let { d ->
+                    d.setTint(iconTint)
+                    d.alpha = (255 * aFactor).toInt().coerceIn(0, 255)
+                    d.setBounds(ix - sIconHalf, iy - sIconHalf, ix + sIconHalf, iy + sIconHalf)
+                    d.draw(canvas)
+                }
             }
         }
 
         // 3. Layer 2 Concentric Menu Ring
         if (layer2Items.isNotEmpty() && layer2Progress > 0.02f) {
-            val l2InnerR = wheelR + 8f * density
-            val l2OuterR = wheelR + 74f * density
-            val l2Thickness = l2OuterR - l2InnerR
-            val l2MidR = l2InnerR + l2Thickness * 0.5f
             val count = layer2Items.size
-            val slotSweep = TOTAL_SWEEP_DEG / count
-            val drawSweep = (slotSweep - SLOT_GAP_DEG).coerceAtLeast(4f)
-            ringBgPaint.strokeWidth = l2Thickness
-            ringHighlightPaint.strokeWidth = l2Thickness
-            arcRect.set(centerX - l2MidR, centerY - l2MidR, centerX + l2MidR, centerY + l2MidR)
-            glyphPaint.textSize = 19f * density
+            val slotSweep = metrics.totalSweepDeg / count
+            val thickness = (metrics.l2OuterR - metrics.l2InnerR).coerceAtLeast(1f)
+            val l2MidR = metrics.l2InnerR + thickness * 0.5f
+            val iconHalf = ((thickness * 0.36f).coerceIn(16f * density, 26f * density) * 0.5f).toInt()
 
             for (i in 0 until count) {
                 val item = layer2Items[i]
-                val symStart = startAngleOffset() + i * slotSweep + SLOT_GAP_DEG * 0.5f
-                val canvasStart = localToCanvasAngle(symStart)
-                val isHovered = i == hoveredLayer2Index
+                val symStart = startAngleOffset() + i * slotSweep
+                val cStart = localToCanvasAngle(symStart)
+                val cEnd = cStart + slotSweep
+                val midRad = Math.toRadians((cStart + cEnd) * 0.5)
+                val isSelected = i == hoveredLayer2Index
+                val aFactor = layer2Progress * (if (hoveredLayer2Index >= 0 && !isSelected) dimFactor else 1f)
 
-                val paint = if (isHovered) ringHighlightPaint else ringBgPaint
-                paint.alpha = ((if (isHovered) 245 else 230) * layer2Progress).toInt().coerceIn(0, 255)
-                canvas.drawArc(arcRect, canvasStart, drawSweep, false, paint)
+                PieGeometry.buildRoundedSectorPath(
+                    sectorPath, tempOval, centerX, centerY,
+                    metrics.l2InnerR, metrics.l2OuterR, cStart, cEnd,
+                    metrics.slotGapPx, metrics.sectorCornerPx
+                )
+                renderer.drawSector(canvas, sectorPath, centerX, centerY, midRad, metrics.l2InnerR, metrics.l2OuterR, isSelected, aFactor)
 
-                val midRad = Math.toRadians(localToCanvasAngle(symStart + drawSweep * 0.5f).toDouble())
-                val gx = centerX + cos(midRad).toFloat() * l2MidR
-                val gy = centerY + sin(midRad).toFloat() * l2MidR + 6f * density
-                glyphPaint.alpha = (255 * layer2Progress).toInt().coerceIn(0, 255)
-                canvas.drawText(resolveSlotGlyph(item), gx, gy, glyphPaint)
+                val ix = (centerX + cos(midRad).toFloat() * l2MidR).toInt()
+                val iy = (centerY + sin(midRad).toFloat() * l2MidR).toInt()
+                getCachedIcon(resolveSlotIconRes(item))?.let { d ->
+                    d.setTint(iconTint)
+                    d.alpha = (255 * aFactor).toInt().coerceIn(0, 255)
+                    d.setBounds(ix - iconHalf, iy - iconHalf, ix + iconHalf, iy + iconHalf)
+                    d.draw(canvas)
+                }
             }
         }
 
         // 4. Center Core Circle + Time
-        centerFillPaint.alpha = (240 * p).toInt()
-        canvas.drawCircle(centerX, centerY, deadR, centerFillPaint)
-        ringBorderPaint.alpha = (90 * p).toInt()
-        canvas.drawCircle(centerX, centerY, deadR, ringBorderPaint)
-
-        val timeOffset = if (activeSide == PieSide.RIGHT) -deadR * 0.45f else deadR * 0.45f
-        timePaint.alpha = (240 * p).toInt()
-        canvas.drawText(cachedTimeText, centerX + timeOffset, centerY + 4f * density, timePaint)
+        val timeOffset = if (activeSide == PieSide.RIGHT) -metrics.deadR * 0.45f else metrics.deadR * 0.45f
+        renderer.drawCenterHub(canvas, centerX, centerY, metrics.deadR, cachedTimeText, timeOffset, 1f)
+        canvas.restore()
 
         // 5. Tooltip Pill above wheel
         if (tooltipText.isNotBlank() && p > 0.3f) {
-            val textW = tooltipTextPaint.measureText(tooltipText)
+            val textW = tooltipMeasurePaint.measureText(tooltipText)
             val pillW = textW + 28f * density
             val pillH = 34f * density
-            val pillCx = width * 0.5f
-            val pillTop = (centerY - wheelR - 116f * density).coerceAtLeast(48f * density)
+            val pillCx = if (activeSide == PieSide.RIGHT) width * 0.58f else width * 0.42f
+            val pillTop = (centerY - metrics.tooltipOffsetPx).coerceAtLeast(48f * density)
             tooltipRect.set(pillCx - pillW * 0.5f, pillTop, pillCx + pillW * 0.5f, pillTop + pillH)
-            val rad = pillH * 0.5f
-            tooltipBgPaint.alpha = (240 * p).toInt()
-            tooltipBorderPaint.alpha = (80 * p).toInt()
-            tooltipTextPaint.alpha = (255 * p).toInt()
-            canvas.drawRoundRect(tooltipRect, rad, rad, tooltipBgPaint)
-            canvas.drawRoundRect(tooltipRect, rad, rad, tooltipBorderPaint)
-            canvas.drawText(tooltipText, pillCx, pillTop + pillH * 0.5f + 4.5f * density, tooltipTextPaint)
+            renderer.drawTooltip(canvas, tooltipRect, tooltipText, p)
         }
     }
 
@@ -793,5 +740,6 @@ class PieMenuView(
         cancelDwell()
         openAnimator.cancel()
         layer2Animator.cancel()
+        onBlurStateChanged(false, 0f)
     }
 }

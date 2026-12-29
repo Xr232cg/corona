@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.xr232cg.corona.R
 import com.xr232cg.corona.core.bus.BatteryState
 import com.xr232cg.corona.core.bus.CoronaEventBus
+import com.xr232cg.corona.core.bus.DndState
 import com.xr232cg.corona.core.model.SystemEventToast
 
 class SystemEventReceiver(
@@ -53,6 +54,7 @@ class SystemEventReceiver(
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         lastInterruptionFilter = nm?.currentInterruptionFilter
+        publishDndState(nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL)
 
         lastAirplaneMode = Settings.Global.getInt(
             context.contentResolver,
@@ -67,6 +69,7 @@ class SystemEventReceiver(
         addAction(Intent.ACTION_BATTERY_CHANGED)
         addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
         addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        addAction(NotificationManager.ACTION_CONSOLIDATED_NOTIFICATION_POLICY_CHANGED)
         addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
         addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
         addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
@@ -91,7 +94,8 @@ class SystemEventReceiver(
                 }
             }
             AudioManager.RINGER_MODE_CHANGED_ACTION -> handleRingerMode(context)
-            NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> handleInterruptionFilter(context)
+            NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED,
+            NotificationManager.ACTION_CONSOLIDATED_NOTIFICATION_POLICY_CHANGED -> handleInterruptionFilter(context)
             Intent.ACTION_AIRPLANE_MODE_CHANGED -> handleAirplaneMode(context, intent)
             BluetoothDevice.ACTION_ACL_CONNECTED -> handleBluetoothEvent(context, intent, connected = true)
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> handleBluetoothEvent(context, intent, connected = false)
@@ -204,9 +208,22 @@ class SystemEventReceiver(
         postToast(titleRes = titleRes, accentColor = color, iconRes = icon)
     }
 
+    private fun publishDndState(filter: Int) {
+        val active = filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        CoronaEventBus.updateDndState(
+            DndState(
+                isActive = active,
+                filter = filter,
+                label = if (active) "DND" else ""
+            )
+        )
+    }
+
     private fun handleInterruptionFilter(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val filter = nm.currentInterruptionFilter
+        publishDndState(filter)
         if (lastInterruptionFilter == null) {
             lastInterruptionFilter = filter
             return

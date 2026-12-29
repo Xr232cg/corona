@@ -20,13 +20,15 @@ class EdgeHandleView(
     private val onPointerUp: (rawX: Float, rawY: Float, cancelled: Boolean) -> Unit
 ) : View(context) {
 
+    private val density = resources.displayMetrics.density
     private var handleAlpha = 0.22f
+    private var barWidthPx = 4f * density
+    private var barRadiusPx = barWidthPx * 0.5f
+
     private var downRawX = 0f
     private var downRawY = 0f
     private var pieOpened = false
-    private val triggerDistPx = 14f * resources.displayMetrics.density
-    private val barWidthPx = 4f * resources.displayMetrics.density
-    private val barRadiusPx = 2f * resources.displayMetrics.density
+    private val triggerDistPx = 14f * density
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -40,6 +42,15 @@ class EdgeHandleView(
         val clamped = alpha.coerceIn(0f, 0.8f)
         if (handleAlpha != clamped) {
             handleAlpha = clamped
+            invalidate()
+        }
+    }
+
+    fun setBarThicknessDp(thicknessDp: Float) {
+        val nextPx = thicknessDp.coerceIn(2f, 12f) * density
+        if (barWidthPx != nextPx) {
+            barWidthPx = nextPx
+            barRadiusPx = nextPx * 0.5f
             invalidate()
         }
     }
@@ -102,10 +113,12 @@ class EdgeHandleView(
 
         val barH = h * 0.56f
         val top = (h - barH) * 0.5f
-        val inset = 2f * resources.displayMetrics.density
-        val left = if (side == PieSide.LEFT) inset else w - inset - barWidthPx
-        barRect.set(left, top, left + barWidthPx, top + barH)
+        val inset = 2f * density
+        val maxBarW = (w - inset * 2f).coerceAtLeast(2f)
+        val drawW = barWidthPx.coerceAtMost(maxBarW)
+        val left = if (side == PieSide.LEFT) inset else w - inset - drawW
+        barRect.set(left, top, left + drawW, top + barH)
         barPaint.alpha = (handleAlpha * 255f).toInt().coerceIn(0, 204)
-        canvas.drawRoundRect(barRect, barRadiusPx, barRadiusPx, barPaint)
+        canvas.drawRoundRect(barRect, drawW * 0.5f, drawW * 0.5f, barPaint)
     }
 }

@@ -4,9 +4,9 @@ PAD: ------------------------------------------------------------------------- -
 # STATUS.md — 專案進度與交接紀錄
 
 - **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
-- **目前版本**：`0.3.7-phase3g`（`versionCode = 6`）
-- **目前階段**：Phase 3G（Shizuku 授權生命週期重構與 ADB 雙軌驗證、媒體右側點擊開關與模糊程度滑桿、計時器過濾 `DateTimeView`/`TextClock` 系統時間、Quick Share 優先放行與四層進度解析、生物辨識防抖狀態機與解鎖綠勾修復已完成，`:app:assembleDebug` 編譯與打包成功）
-- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 3G）
+- **目前版本**：`0.4.0-phase4a`（`versionCode = 7`）
+- **目前階段**：Phase 4A（三模組單手扇形選單：輪盤／第二層選單環／多條外圈調整環、`EdgeHandleView`、`PieMenuView`、`ActionRegistry`、`PiePauseTileService` 與 App 內四頁籤獨立編輯器已完成，`:app:assembleDebug` 編譯與打包成功）
+- **最後驗證裝置**：Samsung Galaxy A56 5G（待實機驗證 Phase 4A）
 
 ## 已完成項目
 - [x] Phase 1–3B.1 核心功能（動態島、媒體控制、通知與 `RemoteInput`、進行中活動解析、Priority Queue、Split Island、硬體回饋、`SpringAnimation`、智慧避讓、前相機孔安全區、模糊封面、中英雙語即時切換、Energy Ring、Edge Lighting）。
@@ -79,10 +79,26 @@ PAD: ------------------------------------------------------------------------- -
   - `island/DynamicIslandView.kt`：支援 `mediaRightTapPlayPauseEnabled` 切換與 `mediaBlurRadius` 即時模糊（`<= 1f` 設為 `null`）；確保 `compactUnlockRow` 清楚顯示 `22dp × 22dp` `UnlockAnimView` 綠勾；`updateUnlockAnimState()` 允許重新觸發 `UNLOCKED`。
   - `ui/FeaturesTab.kt`、`res/values/strings.xml`、`res/values-zh-rTW/strings.xml`：新增雙列權限狀態（驗證 ADB 權限 / 透過 Shizuku 授權可重試 / 開啟 Shizuku / 重新整理狀態）、收合右側點擊播放開關與封面模糊程度滑桿。
 
+- [x] **Phase 4A（`0.4.0-phase4a`，`versionCode = 7`）**：
+  - **新增檔案**：
+    - `core/model/PieModels.kt`：三模組完整資料模型（`PieSide`、`PieImeMode`、`Layer1ExpandBehavior`、`MenuTriggerMode`、`PieSlotType`、`PieActionId`、`OuterSliderType`、`SliderVisibilityMode`、`PieSlotItem`、`PieSubMenu`、`OuterSliderItem`、`PieGlobalSettings`、`PieConfig.default()`）。
+    - `core/data/PieConfigStore.kt`：獨立 DataStore（`corona_pie_settings`），使用 `org.json` 安全序列化／反序列化。
+    - `pie/ActionRegistry.kt`：封裝 15 個核心系統／媒體動作執行與 `OuterSliderController`（亮度 `WRITE_SETTINGS`、媒體／通話／鈴聲／鬧鐘音量精準讀寫與情境可見性判斷）。
+    - `pie/EdgeHandleView.kt`：左右邊緣觸控把手（API 29+ `systemGestureExclusionRects` 防 One UI 返回衝突、連續拖曳交接 `rawX`/`rawY`、`onDraw()` 零配置）。
+    - `pie/PieMenuView.kt`：全螢幕 `TYPE_ACCESSIBILITY_OVERLAY`（平時 `View.GONE`）、164° 扇形三層幾何（死區／第一層輪盤／第二層同心選單環／最多 3 條外圈調整環）、`DIM`/`HIDE` 表現、`DWELL` 防誤觸與 `RELEASE_TO_LOCK` 鎖定點擊、外圈 `Slider Lock`（含 `3°` 緩衝）、黑底 Tooltip 膠囊、`cachedAnimScale` 與 `onDraw()` 零配置。
+    - `services/PiePauseTileService.kt`：Quick Settings 一鍵暫停／恢復單手輪盤圖塊。
+    - `ui/pie/PieTab.kt`、`ui/pie/PieWheelEditor.kt`、`ui/pie/PieMenusEditor.kt`、`ui/pie/PieOuterRingEditor.kt`：完整獨立編輯器（把手與互動／輪盤即時預覽與排序／選單庫 CRUD／外圈調整環排序與 `WRITE_SETTINGS` 授權引導）。
+  - **修改檔案**：
+    - `app/build.gradle.kts`：更新 `versionCode = 7`、`versionName = "0.4.0-phase4a"`。
+    - `AndroidManifest.xml`：新增 `WRITE_SETTINGS` 與註冊 `PiePauseTileService`。
+    - `core/bus/CoronaEventBus.kt`：新增 `piePaused`、`imeVisible`、`imeHeightPx`。
+    - `services/UnifiedAccessibilityService.kt`：嚴格 Z-Order（`EdgeHandleView` L/R → 動態島層 → `PieMenuView`）、IME 偵測與 `SHIFT_UP`/`HIDE`/`IGNORE` 避讓、全域避讓同步與釋放。
+    - `MainActivity.kt`：底部導覽列新增第 4 分頁「輪盤 / Pie」。
+    - `res/values/strings.xml`、`res/values-zh-rTW/strings.xml`、`docs/ARCHITECTURE.md`：補齊全部雙語字串與專案結構說明。
+
 ## 驗證方式
-- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR，避開 OpenJDK 25 C2 JIT 原生記憶體尖峰），`:app:assembleDebug` 成功完成（`BUILD SUCCESSFUL in 1m 36s`，已產出 APK）。
-- 警告：僅既有 `IslandActivity.kt` 之 `@StringRes` annotation target 提示、`DynamicIslandView.kt` 第 2331 行 `ViewCompat.getWindowInsetsController` deprecation 提示，以及既有 AGP 9.0/10.0 deprecation 警告。
-- 備註：Build 完成後 Gradle 在釋放前一次中斷殘留的 `.gradle` lock 時顯示 `Could not stop all services`，不影響 APK 產出；下次編譯前可先關閉殘留 Java 程序或正常執行即可。
+- 執行 `.\gradlew.bat assembleDebug --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx1024m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" "-Pkotlin.compiler.execution.strategy=in-process"`（搭配 Android Studio JBR），`:app:assembleDebug` 成功完成（`BUILD SUCCESSFUL in 1m 18s`，17 executed, 19 up-to-date）。
+- 新增之 Phase 4A 檔案**零編譯錯誤、零新增警告**；僅既有 `IslandActivity.kt` `@StringRes` 提示、`DynamicIslandView.kt` 第 2331 行 `ViewCompat.getWindowInsetsController` deprecation 提示與 AGP deprecation 警告。
 
 ## 下一步（實機驗證與進入 Phase 4）
 1. 在 Galaxy A56 5G 實機驗證 Phase 3E：

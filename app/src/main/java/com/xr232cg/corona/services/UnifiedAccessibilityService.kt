@@ -28,9 +28,16 @@ import com.xr232cg.corona.core.bus.CoronaEventBus
 import com.xr232cg.corona.core.bus.UnlockAnimState
 import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.data.IslandConfigStore
+import com.xr232cg.corona.core.data.PieConfigStore
+import com.xr232cg.corona.core.model.PieConfig
+import com.xr232cg.corona.core.model.PieImeMode
+import com.xr232cg.corona.core.model.PieSide
 import com.xr232cg.corona.island.DynamicIslandView
 import com.xr232cg.corona.island.EdgeLightingView
 import com.xr232cg.corona.island.EnergyRingView
+import com.xr232cg.corona.pie.ActionRegistry
+import com.xr232cg.corona.pie.EdgeHandleView
+import com.xr232cg.corona.pie.PieMenuView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +52,18 @@ class UnifiedAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var windowManager: WindowManager
     private lateinit var configStore: IslandConfigStore
+    private lateinit var pieConfigStore: PieConfigStore
+
+    private var leftHandleView: EdgeHandleView? = null
+    private var leftHandleParams: WindowManager.LayoutParams? = null
+    private var rightHandleView: EdgeHandleView? = null
+    private var rightHandleParams: WindowManager.LayoutParams? = null
+    private var pieMenuView: PieMenuView? = null
+    private var pieMenuParams: WindowManager.LayoutParams? = null
+    private var currentPieConfig = PieConfig.default()
+    private var isPiePaused = false
+    private var isImeVisible = false
+    private var currentImeHeightPx = 0
 
     private var islandView: DynamicIslandView? = null
     private var islandParams: WindowManager.LayoutParams? = null
@@ -171,15 +190,163 @@ class UnifiedAccessibilityService : AccessibilityService() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         audioManager = getSystemService(AUDIO_SERVICE) as? AudioManager
         configStore = IslandConfigStore(this)
+        pieConfigStore = PieConfigStore(this)
         isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+        // Strict Z-order: EdgeHandles (bottom) -> Island/Ring/EdgeLight -> PieMenu (top)
+        mountEdgeHandles()
         mountDynamicIsland()
         mountEnergyRing()
         mountEdgeLighting()
+        mountPieMenu()
         registerSystemReceiver()
         registerAudioCallbacks()
         observeConfig()
+        observePieConfig()
         observeEventBus()
+    }
+
+    private fun mountEdgeHandles() {
+        fun makeHandleParams(side: PieSide): WindowManager.LayoutParams {
+            return WindowManager.LayoutParams(
+                dpToPx(currentPieConfig.global.handleWidthDp),
+                dpToPx(currentPieConfig.global.handleHeightDp),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or if (side == PieSide.LEFT) Gravity.START else Gravity.END
+                y = computeHandleY(currentPieConfig.global.handleHeightDp)
+            }
+        }
+        val leftView = EdgeHandleView(
+            context = this,
+            side = PieSide.LEFT,
+            onOpenPie = { s, anchorY -> pieMenuView?.open(s, anchorY) },
+            onPointerMove = { rx, ry -> pieMenuView?.onExternalPointerMove(rx, ry) },
+            onPointerUp = { rx, ry, cancelled -> pieMenuView?.onExternalPointerUp(rx, ry, cancelled) }
+        ).apply { visibility = View.GONE }
+        val leftParams = makeHandleParams(PieSide.LEFT)
+        leftHandleView = leftView
+        leftHandleParams = leftParams
+        windowManager.addView(leftView, leftParams)
+
+        val rightView = EdgeHandleView(
+            context = this,
+            side = PieSide.RIGHT,
+            onOpenPie = { s, anchorY -> pieMenuView?.open(s, anchorY) },
+            onPointerMove = { rx, ry -> pieMenuView?.onExternalPointerMove(rx, ry) },
+            onPointerUp = { rx, ry, cancelled -> pieMenuView?.onExternalPointerUp(rx, ry, cancelled) }
+        ).apply { visibility = View.GONE }
+        val rightParams = makeHandleParams(PieSide.RIGHT)
+        rightHandleView = rightView
+        rightHandleParams = rightParams
+        windowManager.addView(rightView, rightParams)
+    }
+
+    private fun mountPieMenu() {
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        val view = PieMenuView(
+            context = this,
+            onExecuteAction = { actionId ->
+                ActionRegistry.execute(
+                    service = this,
+                    action = actionId,
+                    hideOverlayBeforeAction = { pieMenuView?.closeImmediately() }
+                )
+            },
+            onClosed = {}
+        ).apply {
+            visibility = View.GONE
+            applyConfig(currentPieConfig)
+        }
+        pieMenuParams = params
+        pieMenuView = view
+        windowManager.addView(view, params)
+    }
+
+    private fun computeHandleY(heightDp: Float): Int {
+        val screenH = resources.displayMetrics.heightPixels
+        val handleH = dpToPx(heightDp)
+        var targetY = ((screenH * currentPieConfig.global.handleOffsetYPercent) - handleH / 2f).toInt()
+        if (isImeVisible && currentPieConfig.global.imeMode == PieImeMode.SHIFT_UP) {
+            val imeTop = screenH - currentImeHeightPx
+            val maxY = imeTop - handleH - dpToPx(12f)
+            targetY = minOf(targetY, maxY)
+        }
+        return targetY.coerceIn(dpToPx(24f), (screenH - handleH).coerceAtLeast(dpToPx(24f)))
+    }
+
+    private fun observePieConfig() {
+        serviceScope.launch {
+            pieConfigStore.configFlow.collectLatest { cfg ->
+                currentPieConfig = cfg
+                pieMenuView?.applyConfig(cfg)
+                updatePieHandlesLayoutAndVisibility()
+            }
+        }
+        serviceScope.launch {
+            CoronaEventBus.piePaused.collectLatest { paused ->
+                isPiePaused = paused
+                updatePieHandlesLayoutAndVisibility()
+            }
+        }
+    }
+
+    private fun updatePieHandlesLayoutAndVisibility() {
+        val g = currentPieConfig.global
+        val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        val locked = km?.isKeyguardLocked == true
+        val blockedByIme = isImeVisible && g.imeMode == PieImeMode.HIDE
+        val globalAllowed = g.pieEnabled && !isPiePaused && !isLandscape && !isFullscreen && !locked && !blockedByIme
+
+        if (!globalAllowed && pieMenuView?.isOpen() == true) {
+            pieMenuView?.closeImmediately()
+        }
+
+        val wPx = dpToPx(g.handleWidthDp)
+        val hPx = dpToPx(g.handleHeightDp)
+        val yPx = computeHandleY(g.handleHeightDp)
+
+        leftHandleView?.let { v ->
+            val p = leftHandleParams ?: return@let
+            v.setHandleAlpha(g.handleAlpha)
+            p.width = wPx
+            p.height = hPx
+            p.y = yPx
+            v.visibility = if (globalAllowed && g.leftHandleEnabled) View.VISIBLE else View.GONE
+            if (v.isAttachedToWindow) {
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
+        rightHandleView?.let { v ->
+            val p = rightHandleParams ?: return@let
+            v.setHandleAlpha(g.handleAlpha)
+            p.width = wPx
+            p.height = hPx
+            p.y = yPx
+            v.visibility = if (globalAllowed && g.rightHandleEnabled) View.VISIBLE else View.GONE
+            if (v.isAttachedToWindow) {
+                runCatching { windowManager.updateViewLayout(v, p) }
+            }
+        }
     }
 
     private fun mountDynamicIsland() {
@@ -591,6 +758,7 @@ class UnifiedAccessibilityService : AccessibilityService() {
             edgeLightingView?.stopEffect()
         }
         CoronaEventBus.updateLandscapeOrFullscreen(shouldHide)
+        updatePieHandlesLayoutAndVisibility()
     }
 
     private fun syncHeadsUpSuppression(suppress: Boolean) {
@@ -746,17 +914,37 @@ class UnifiedAccessibilityService : AccessibilityService() {
         val rect = Rect()
         var hasStatusBar = false
         var hasAppWindow = false
+        var imeDetected = false
+        var imeHeight = 0
+        val screenH = resources.displayMetrics.heightPixels
         val maxStatusBarHeight = dpToPx(64f)
 
         for (w in windowList) {
-            if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM) {
-                w.getBoundsInScreen(rect)
-                if (rect.top == 0 && rect.height() in 1..maxStatusBarHeight) {
-                    hasStatusBar = true
+            when (w.type) {
+                AccessibilityWindowInfo.TYPE_SYSTEM -> {
+                    w.getBoundsInScreen(rect)
+                    if (rect.top == 0 && rect.height() in 1..maxStatusBarHeight) {
+                        hasStatusBar = true
+                    }
                 }
-            } else if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                hasAppWindow = true
+                AccessibilityWindowInfo.TYPE_APPLICATION -> {
+                    hasAppWindow = true
+                }
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> {
+                    w.getBoundsInScreen(rect)
+                    if (rect.height() > dpToPx(80f)) {
+                        imeDetected = true
+                        imeHeight = maxOf(imeHeight, (screenH - rect.top).coerceAtLeast(rect.height()))
+                    }
+                }
             }
+        }
+
+        if (imeDetected != isImeVisible || imeHeight != currentImeHeightPx) {
+            isImeVisible = imeDetected
+            currentImeHeightPx = imeHeight
+            CoronaEventBus.updateImeState(imeDetected, imeHeight)
+            updatePieHandlesLayoutAndVisibility()
         }
 
         val nextFullscreen = hasAppWindow && !hasStatusBar
@@ -786,6 +974,9 @@ class UnifiedAccessibilityService : AccessibilityService() {
         islandView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
         energyRingView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
         edgeLightingView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+        leftHandleView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+        rightHandleView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+        pieMenuView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
     }
 
     private fun dpToPx(dp: Float): Int =

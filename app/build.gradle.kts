@@ -12,8 +12,8 @@ android {
         applicationId = "com.xr232cg.corona"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.3.7-phase3g"
+        versionCode = 7
+        versionName = "0.4.0-phase4a"
     }
 
     buildTypes {

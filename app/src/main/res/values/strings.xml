@@ -215,4 +215,90 @@
     <string name="features_verify_ok">Verified OK: %1$s</string>
     <string name="features_verify_fail">Verification failed: %1$s</string>
     <string name="features_shizuku_hint_open">If permission popup did not appear, open Shizuku App to check status and retry.</string>
+
+    <string name="tab_pie">Pie</string>
+    <string name="pie_cancel">Cancel</string>
+    <string name="pie_tile_label">One-Hand Pie</string>
+    <string name="pie_tile_active">Pie Active</string>
+    <string name="pie_tile_paused">Pie Paused</string>
+    <string name="pie_write_settings_required">Grant Modify System Settings to adjust brightness</string>
+
+    <string name="pie_action_back">Back</string>
+    <string name="pie_action_home">Home</string>
+    <string name="pie_action_recents">Recents</string>
+    <string name="pie_action_notifications">Notifications</string>
+    <string name="pie_action_quick_settings">Quick Settings</string>
+    <string name="pie_action_lock_screen">Lock Screen</string>
+    <string name="pie_action_screenshot">Screenshot</string>
+    <string name="pie_action_power_dialog">Power Menu</string>
+    <string name="pie_action_torch">Flashlight</string>
+    <string name="pie_action_media_play_pause">Play / Pause</string>
+    <string name="pie_action_media_next">Next Track</string>
+    <string name="pie_action_media_prev">Previous Track</string>
+    <string name="pie_action_volume_up">Volume Up</string>
+    <string name="pie_action_volume_down">Volume Down</string>
+    <string name="pie_action_split_screen">Split Screen</string>
+
+    <string name="pie_slider_brightness">Brightness</string>
+    <string name="pie_slider_media_volume">Media Volume</string>
+    <string name="pie_slider_voice_call_volume">Call Volume</string>
+    <string name="pie_slider_ring_volume">Ring Volume</string>
+    <string name="pie_slider_alarm_volume">Alarm Volume</string>
+
+    <string name="pie_enable_master">Enable One-Hand Pie</string>
+    <string name="pie_paused_banner">Paused via Quick Settings Tile</string>
+    <string name="pie_resume_btn">Resume</string>
+    <string name="pie_pause_btn">Pause</string>
+    <string name="pie_subtab_handle">Handles</string>
+    <string name="pie_subtab_wheel">Wheel</string>
+    <string name="pie_subtab_menus">Menus</string>
+    <string name="pie_subtab_outer">Outer Ring</string>
+
+    <string name="pie_left_handle">Left Edge Handle</string>
+    <string name="pie_right_handle">Right Edge Handle</string>
+    <string name="pie_handle_width">Handle Width (%1$d dp)</string>
+    <string name="pie_handle_height">Handle Height (%1$d dp)</string>
+    <string name="pie_handle_y">Vertical Position (%1$d%%)</string>
+    <string name="pie_handle_y_tip">Default lower-middle avoids One UI Edge Panel.</string>
+    <string name="pie_handle_alpha">Handle Opacity (%1$d%%)</string>
+    <string name="pie_wheel_radius">Wheel Radius (%1$d dp)</string>
+    <string name="pie_dead_zone">Center Dead Zone (%1$d dp)</string>
+    <string name="pie_haptics">Haptic Feedback</string>
+    <string name="pie_ime_mode_title">Keyboard Avoidance</string>
+    <string name="pie_ime_shift">Shift Up</string>
+    <string name="pie_ime_hide">Hide</string>
+    <string name="pie_ime_ignore">Ignore</string>
+    <string name="pie_layer1_behavior_title">Layer 1 When Menu Opens</string>
+    <string name="pie_layer1_dim">Dim (18%)</string>
+    <string name="pie_layer1_hide">Hide</string>
+    <string name="pie_trigger_mode_title">Menu Trigger Mode</string>
+    <string name="pie_trigger_dwell">Dwell to Open</string>
+    <string name="pie_trigger_release">Release to Lock</string>
+    <string name="pie_dwell_ms">Dwell Delay (%1$d ms)</string>
+
+    <string name="pie_independent_wheels">Independent Left / Right Wheels</string>
+    <string name="pie_editing_right">Right Wheel</string>
+    <string name="pie_editing_left">Left Wheel</string>
+    <string name="pie_add_slot">Add Slot</string>
+    <string name="pie_reset_default">Reset Default</string>
+    <string name="pie_pick_slot_content">Choose Action or Menu</string>
+    <string name="pie_slot_type_actions">Actions</string>
+    <string name="pie_slot_type_menus">Sub-Menus</string>
+
+    <string name="pie_add_menu">+ New Menu</string>
+    <string name="pie_menu_referenced">Referenced by wheel</string>
+    <string name="pie_menu_unreferenced">Not mounted on wheel</string>
+    <string name="pie_menu_rename">Rename</string>
+    <string name="pie_menu_edit_items">Edit Items (%1$d)</string>
+    <string name="pie_menu_add_item">+ Add Action</string>
+    <string name="pie_delete">Delete</string>
+    <string name="pie_save">Save</string>
+    <string name="pie_close">Close</string>
+
+    <string name="pie_outer_enable">Enable Outer Slider Ring</string>
+    <string name="pie_outer_max_visible">Max Visible Sliders (%1$d)</string>
+    <string name="pie_write_settings_status">WRITE_SETTINGS: %1$s</string>
+    <string name="pie_grant_write_settings">Grant</string>
+    <string name="pie_vis_always">Always</string>
+    <string name="pie_vis_conditional">In-Use Only</string>
 </resources>

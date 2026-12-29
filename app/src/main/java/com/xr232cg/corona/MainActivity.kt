@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,13 +51,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.xr232cg.corona.core.data.IslandConfig
 import com.xr232cg.corona.core.data.IslandConfigStore
+import com.xr232cg.corona.core.data.PieConfigStore
 import com.xr232cg.corona.core.i18n.CoronaLocale
+import com.xr232cg.corona.core.model.PieConfig
 import com.xr232cg.corona.services.ShizukuBridge
 import com.xr232cg.corona.services.UnifiedAccessibilityService
 import com.xr232cg.corona.services.UnifiedNotificationListener
 import com.xr232cg.corona.ui.AppearanceTab
 import com.xr232cg.corona.ui.FeaturesTab
 import com.xr232cg.corona.ui.OverviewTab
+import com.xr232cg.corona.ui.pie.PieTab
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
@@ -64,10 +68,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val configStore = IslandConfigStore(this)
+        val pieConfigStore = PieConfigStore(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    CoronaSettingsScreen(configStore)
+                    CoronaSettingsScreen(configStore, pieConfigStore)
                 }
             }
         }
@@ -76,12 +81,16 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CoronaSettingsScreen(configStore: IslandConfigStore) {
+private fun CoronaSettingsScreen(
+    configStore: IslandConfigStore,
+    pieConfigStore: PieConfigStore
+) {
     val baseContext = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
     val config by configStore.configFlow.collectAsState(initial = IslandConfig())
+    val pieConfig by pieConfigStore.configFlow.collectAsState(initial = PieConfig.default())
     val localizedCtx = remember(baseContext, config.appLanguage) {
         CoronaLocale.localizedContext(baseContext, config.appLanguage)
     }
@@ -158,6 +167,12 @@ private fun CoronaSettingsScreen(configStore: IslandConfigStore) {
                         icon = { Icon(Icons.Default.Settings, contentDescription = localizedCtx.getString(R.string.tab_features)) },
                         label = { Text(localizedCtx.getString(R.string.tab_features)) }
                     )
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.Menu, contentDescription = localizedCtx.getString(R.string.tab_pie)) },
+                        label = { Text(localizedCtx.getString(R.string.tab_pie)) }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -195,6 +210,15 @@ private fun CoronaSettingsScreen(configStore: IslandConfigStore) {
                         },
                         onUpdateConfig = { updated ->
                             scope.launch { configStore.update(updated) }
+                        }
+                    )
+                    3 -> PieTab(
+                        config = pieConfig,
+                        onUpdateConfig = { transform ->
+                            scope.launch { pieConfigStore.update(transform) }
+                        },
+                        onResetDefault = {
+                            scope.launch { pieConfigStore.resetToDefault() }
                         }
                     )
                 }

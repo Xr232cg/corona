@@ -114,6 +114,15 @@ object CoronaEventBus {
     private val _systemRecordingActive = MutableStateFlow(false)
     val systemRecordingActive: StateFlow<Boolean> = _systemRecordingActive.asStateFlow()
 
+    private val _piePaused = MutableStateFlow(false)
+    val piePaused: StateFlow<Boolean> = _piePaused.asStateFlow()
+
+    private val _imeVisible = MutableStateFlow(false)
+    val imeVisible: StateFlow<Boolean> = _imeVisible.asStateFlow()
+
+    private val _imeHeightPx = MutableStateFlow(0)
+    val imeHeightPx: StateFlow<Int> = _imeHeightPx.asStateFlow()
+
     @Volatile
     var mediaControlDelegate: MediaControlDelegate? = null
 
@@ -202,5 +211,14 @@ object CoronaEventBus {
 
     fun updateSystemRecordingActive(active: Boolean) {
         _systemRecordingActive.value = active
+    }
+
+    fun setPiePaused(paused: Boolean) {
+        _piePaused.value = paused
+    }
+
+    fun updateImeState(visible: Boolean, heightPx: Int) {
+        _imeVisible.value = visible
+        _imeHeightPx.value = heightPx.coerceAtLeast(0)
     }
 }

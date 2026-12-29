@@ -1,44 +1,98 @@
-<!-- UTF-8 alignment header for 1024-byte chunk boundary. Adjust hyphens if needed.
-PAD: ------------------------------------------------------------------------- -->
+# STRUCTURE.md — Corona Island 專案結構與架構總覽
 
-# ARCHITECTURE.md — 專案架構與共享契約
+- **專案名稱 / 套件**：Corona Island（`com.xr232cg.corona`）
+- **目標環境**：Samsung Galaxy A56 5G（6.7 吋 1080×2340、120Hz、居中挖孔、Android 15 / One UI 7.0 至 Android 17 / One UI 9.0）
+- **版本基準**：`0.4.0-phase4a`（`versionCode = 7`；已完成 Phase 4A 三模組單手扇形選單）
+- **技術棧**：純 Kotlin 原生、`minSdk = 26`、`compileSdk = 36`、`targetSdk = 36`、Jetpack Compose + Material 3（設定介面）、自訂 View / Canvas + SpringAnimation（懸浮圖層）
 
-## 一、Package 分層
+---
+
+## 一、核心紅線與原則
+
+1. **單一無障礙服務**：所有懸浮圖層（動態島、挖孔電量環、邊緣流光、左右邊緣把手、扇形輪盤）皆掛載於同一個 `UnifiedAccessibilityService`（`TYPE_ACCESSIBILITY_OVERLAY`），禁止新增第二個 `AccessibilityService` 或重複註冊通知監聽服務。
+2. **120Hz 繪製效能**：懸浮層 `onDraw()` 與拖曳熱路徑嚴禁配置新物件或執行阻塞 IPC；設定值與動畫倍率（`animator_duration_scale`）須快取，並處理關閉系統動畫（`= 0`）的情況避免狀態卡死。
+3. **極簡純功能輪盤**：單手扇形選單不實作多主題、多把手造型或音效集，採高對比預設繪製。
+4. **按需請求權限**：`WRITE_SETTINGS`、`READ_CALENDAR`、Shizuku（`WRITE_SECURE_SETTINGS`）僅在使用者啟用對應功能時引導授權。
+5. **模組解耦**：`island/` 與 `pie/` 僅訂閱 `core/bus/CoronaEventBus` 的 `StateFlow`，彼此不直接引用。
+
+---
+
+## 二、目錄與檔案結構
+
+> 標記說明：無標記＝`0.3.7-phase3g` 現有檔案｜`[規劃]`＝Phase 4 起待新增或重構檔案
+
 ```text
-app/src/main/java/com/xr232cg/corona/
-├── MainActivity.kt                     # 入口 Activity（設定頁、權限引導與挖孔校準介面）
-├── core/
-│   ├── data/
-│   │   └── IslandConfigStore.kt        # DataStore Preferences（目前含動態島尺寸/座標）、JSON 備份/還原
-│   ├── i18n/
-│   │   └── CoronaLocale.kt             # 多語系動態切換（跟隨系統 / 繁體中文 / English）
-│   ├── bus/                            # 共用事件匯流排與 StateFlow（媒體、通知、前景 App、系統狀態）
-│   ├── permissions/                    # 權限與 One UI 電池最佳化狀態檢查工具
-│   └── model/                          # IslandActivity、PieRing、PieAction、ExclusionConfig 等核心模型
-├── services/
-│   ├── UnifiedAccessibilityService.kt  # 唯一無障礙服務，統一管理 3 個懸浮圖層與觸控調度
-│   ├── UnifiedNotificationListener.kt  # 唯一通知監聽服務，同時供給動態島與輪盤「正在播放」
-│   ├── UnifiedMediaMonitor.kt          # MediaSessionManager 封裝（多 App 切換、SeekBar）
-│   ├── SystemEventReceiver.kt          # 充電/快充、藍牙、勿擾/靜音/飛航/熱點、隱私燈、解鎖成功事件
-│   ├── OutputSwitcherActivity.kt       # 透明無轉場 Activity，供系統 MediaRouter2 輸出切換器使用
-│   ├── PiePauseTileService.kt          # Quick Settings 一鍵暫停/恢復輪盤圖塊
-│   └── ShizukuBridge.kt                # 選配 Shizuku / ADB（WRITE_SECURE_SETTINGS）橋接
-├── island/                             # 動態島專屬模組（Agent A 範圍）
-│   ├── DynamicIslandView.kt            # 膠囊與展開視圖、Spring 動畫、雙膠囊分裂（Split Island）
-│   ├── MiniMediaStatusView.kt          # 收合膠囊右側動態媒體狀態圖示（波形／緩衝／暫停）
-│   ├── MediaWaveSeekBar.kt             # 可拖曳動態波形／發光圓條媒體進度條（120Hz 零配置）
-│   ├── IslandEffectViews.kt            # 解鎖掃描／打勾動畫、語音助理波形、錄音紅點脈動
-│   ├── ActivityParser.kt               # 通話、錄音、計時器/鬧鐘、導航、外送、下載解析
-│   ├── ReplyHandler.kt                 # Notification RemoteInput 直接回覆與標記已讀
-│   ├── EnergyRingView.kt               # 挖孔邊緣電量環
-│   └── EdgeLightingView.kt             # 全螢幕邊緣流光覆蓋層
-├── pie/                                # 單手扇形選單專屬模組（Agent B 範圍）
-│   ├── EdgeHandleView.kt               # 左右邊緣觸控穿透把手、IME 鍵盤避讓上移
-│   ├── PieMenuView.kt                  # Canvas 輪盤、中心死區、嵌套圓環、最多 3 條弧形滑桿
-│   ├── ActionRegistry.kt               # 70+ 系統/捲動動作、App/捷徑、長按第二動作
-│   └── LiveModulesProvider.kt          # 正在播放、行事曆、目前 App 管理
-└── ui/                                 # Jetpack Compose 設定介面與引導頁
-    ├── onboarding/                     # 權限清單、Now Bar 關閉提醒、電池「無限制」引導
-    ├── island/                         # 挖孔 X/Y/寬高/圓角校準滑桿、白/黑名單、外觀特效開關
-    ├── pie/                            # 把手位置/大小、圓環與動作編輯器、滑桿配置
-    └── settings/                       # 排除 App、備份/還原、Android 13+ 獨立語言設定
+corona/
+├── AGENTS.md                                # AI Agent 開發規則與紅線
+├── README.md                                # 專案簡介
+├── build.gradle.kts                         # 根層 Gradle 設定
+├── settings.gradle.kts
+├── gradle.properties                        # UTF-8、AndroidX、nonTransitiveRClass
+├── docs/
+│   ├── SPEC.md                              # 原始產品規格
+│   ├── ARCHITECTURE.md                      # 模組契約與事件流設計
+│   ├── STRUCTURE.md                         # 本文件：完整目錄結構與模組職責
+│   └── STATUS.md                            # 進度紀錄與交接日誌
+└── app/
+    ├── build.gradle.kts                     # SDK 26/36、Compose BOM、DataStore、DynamicAnimation（[規劃] WorkManager）
+    └── src/main/
+        ├── AndroidManifest.xml              # 宣告主 Activity、OutputSwitcherActivity、唯一無障礙與通知服務、PiePauseTileService、WRITE_SETTINGS（[規劃] READ_CALENDAR）
+        ├── res/
+        │   ├── xml/
+        │   │   └── accessibility_service_config.xml  # 啟用 flagRetrieveInteractiveWindows 等設定
+        │   ├── values/strings.xml           # 英文文案
+        │   └── values-zh-rTW/strings.xml    # 繁體中文文案
+        └── java/com/xr232cg/corona/
+            ├── MainActivity.kt              # 入口 Activity、Compose 導航框架與權限／Shizuku 狀態同步
+            │
+            ├── core/                        # 跨模組共用層
+            │   ├── bus/
+            │   │   └── CoronaEventBus.kt    # 統一 StateFlow 匯流排（媒體、通知、活動、Toast、BatteryState、EdgeLightEvent、UnlockAnimState、橫向/全螢幕；[規劃] 前景 App、IME 高度、鎖屏狀態）
+            │   ├── data/
+            │   │   ├── IslandConfigStore.kt # DataStore Preferences（corona_settings）：動態島、外觀、手勢、通知過濾、媒體輸出等所有設定
+            │   │   ├── PieConfigStore.kt    # 獨立 DataStore（corona_pie_settings）：以 JSON 保存 PieConfig 三模組設定
+            │   │   └── BackupManager.kt     # [規劃] 全部設定 JSON 匯出／匯入與 WorkManager 排程備份
+            │   ├── i18n/
+            │   │   └── CoronaLocale.kt      # 免重啟中英雙語／跟隨系統即時切換
+            │   ├── model/
+            │   │   ├── IslandActivity.kt    # ActivityType（含 CALL/TIMER/NAV/DOWNLOAD/RECORDING 等）、SystemEventToast、IslandAction
+            │   │   ├── PieModels.kt         # PieConfig（global / rightWheelSlots / leftWheelSlots / menus / outerSliders）、PieSlotItem、PieSubMenu、OuterSliderItem
+            │   │   └── ExclusionConfig.kt   # [規劃] 前景排除 App 清單與避讓條件模型
+            │   └── permissions/
+            │       └── PermissionChecker.kt # [規劃] 自 MainActivity 抽離：無障礙、通知、電池無限制、藍牙、WRITE_SETTINGS、READ_CALENDAR 檢查
+            │
+            ├── services/                    # 系統服務與事件來源層
+            │   ├── UnifiedAccessibilityService.kt  # 唯一無障礙服務：管理全部懸浮視圖生命週期、DisplayCutout、全螢幕／生物辨識／錄音監聽（[規劃] IME 避讓、前景 App、輪盤把手掛載）
+            │   ├── UnifiedNotificationListener.kt  # 唯一通知監聽服務：黑白名單過濾、活動解析、截圖放行、Reply/Action 擷取、連結 MediaMonitor
+            │   ├── UnifiedMediaMonitor.kt          # MediaSessionManager 封裝：多媒體 App 切換、封面載入、進度與緩衝追蹤
+            │   ├── SystemEventReceiver.kt          # 充電／快充、藍牙電量、響鈴模式、勿擾、飛航、解鎖與亮熄屏廣播監聽（[規劃] 熱點、隱私指示）
+            │   ├── OutputSwitcherActivity.kt       # 透明中繼 Activity：API 34+ MediaRouter2.showSystemOutputSwitcher() 無 Shizuku 路徑
+            │   ├── ShizukuBridge.kt                # Shizuku 狀態流、Binder 監聽、WRITE_SECURE_SETTINGS 回測驗證、Heads-up 抑制（[規劃] 夜燈/灰階/動畫速度等進階動作）
+            │   └── PiePauseTileService.kt          # Quick Settings 一鍵暫停／恢復單手扇形選單圖塊
+            │
+            ├── island/                      # 動態島專屬模組
+            │   ├── DynamicIslandView.kt     # 膠囊主視圖、Spring 動畫、Split Island、媒體模糊背景、通知卡片與手勢、回覆輸入、精簡事件列
+            │   ├── ActivityParser.kt        # 通話／VoIP、計時器／碼表（RemoteViews 深層解析）、導航、外送、下載、Quick Share、錄音解析
+            │   ├── ReplyHandler.kt          # Notification RemoteInput 直接回覆與標記已讀
+            │   ├── MiniMediaStatusView.kt   # 收合膠囊右側動態播放波形／緩衝圓點／暫停雙豎條（Canvas）
+            │   ├── MediaWaveSeekBar.kt      # 可拖曳 WAVE / PILL 雙風格媒體進度條與發光進度點（Canvas）
+            │   ├── EnergyRingView.kt        # 挖孔邊緣電量光環（Canvas，不可觸控）
+            │   ├── EdgeLightingView.kt      # 全螢幕邊緣通知流光（Canvas，API 31+ 圓角讀取，不可觸控）
+            │   └── IslandEffectViews.kt     # UnlockAnimView（掃描/解鎖打勾）、AssistantWaveformView（聆聽/回覆波形）、RecordingDotView（錄音脈動點）
+            │
+            ├── pie/                         # 單手扇形選單專屬模組（Phase 4A）
+            │   ├── EdgeHandleView.kt        # 左右邊緣觸控穿透把手、防返回手勢衝突、連續拖曳交接
+            │   ├── PieMenuView.kt           # 雙狀態同心扇形輪盤（Canvas）、中心死區、弱化/隱藏第一層切換、Dwell-to-Open 防誤觸、多條外圈弧形滑桿與 Slider Lock
+            │   ├── ActionRegistry.kt        # Phase 4A 核心系統/媒體動作與 OuterSliderController 讀寫器
+            │   └── LiveModulesProvider.kt   # [規劃] 正在播放、行事曆（READ_CALENDAR）、目前 App 管理
+            │
+            └── ui/                          # Jetpack Compose 設定與編輯介面
+                ├── Components.kt            # 共用開關、滑桿、卡片等 UI 元件
+                ├── OverviewTab.kt           # 主開關、權限狀態檢查表、Now Bar 關閉提醒
+                ├── AppearanceTab.kt         # 挖孔校準、能量環、邊緣流光、色票／微光／波形／特效開關
+                ├── FeaturesTab.kt           # 媒體、輸出模式、通知黑白名單與手勢、智慧避讓、Shizuku 與語言切換
+                ├── PieTab.kt                # [規劃 Phase 4A] 四區獨立編輯入口（把手與互動／輪盤／選單庫／外圈調整環）
+                ├── onboarding/              # [規劃 Phase 4C] 自 OverviewTab 重構之權限與引導子目錄
+                ├── island/                  # [規劃 Phase 4C] 自 AppearanceTab / FeaturesTab 整併之動態島設定頁
+                ├── pie/                     # 單手輪盤編輯器（PieTab、PieWheelEditor、PieMenusEditor、PieOuterRingEditor）
+                └── settings/                # [規劃 Phase 4C] 排除 App 清單、JSON 備份／還原、獨立語言設定

@@ -215,4 +215,90 @@
     <string name="features_verify_ok">驗證通過：%1$s</string>
     <string name="features_verify_fail">驗證失敗：%1$s</string>
     <string name="features_shizuku_hint_open">若未跳出授權視窗，請開啟 Shizuku App 確認服務與授權狀態後再重試。</string>
+
+    <string name="tab_pie">輪盤</string>
+    <string name="pie_cancel">取消</string>
+    <string name="pie_tile_label">單手輪盤</string>
+    <string name="pie_tile_active">輪盤運作中</string>
+    <string name="pie_tile_paused">輪盤已暫停</string>
+    <string name="pie_write_settings_required">請先授權「修改系統設定」以調整螢幕亮度</string>
+
+    <string name="pie_action_back">返回</string>
+    <string name="pie_action_home">首頁</string>
+    <string name="pie_action_recents">多工</string>
+    <string name="pie_action_notifications">通知欄</string>
+    <string name="pie_action_quick_settings">快速設定</string>
+    <string name="pie_action_lock_screen">鎖屏</string>
+    <string name="pie_action_screenshot">截圖</string>
+    <string name="pie_action_power_dialog">電源選單</string>
+    <string name="pie_action_torch">手電筒</string>
+    <string name="pie_action_media_play_pause">播放／暫停</string>
+    <string name="pie_action_media_next">下一首</string>
+    <string name="pie_action_media_prev">上一首</string>
+    <string name="pie_action_volume_up">音量+</string>
+    <string name="pie_action_volume_down">音量-</string>
+    <string name="pie_action_split_screen">分割畫面</string>
+
+    <string name="pie_slider_brightness">螢幕亮度</string>
+    <string name="pie_slider_media_volume">媒體音量</string>
+    <string name="pie_slider_voice_call_volume">通話音量</string>
+    <string name="pie_slider_ring_volume">鈴聲音量</string>
+    <string name="pie_slider_alarm_volume">鬧鐘音量</string>
+
+    <string name="pie_enable_master">啟用單手扇形選單</string>
+    <string name="pie_paused_banner">已透過快速設定圖塊暫停</string>
+    <string name="pie_resume_btn">恢復</string>
+    <string name="pie_pause_btn">暫停</string>
+    <string name="pie_subtab_handle">把手與互動</string>
+    <string name="pie_subtab_wheel">輪盤編輯</string>
+    <string name="pie_subtab_menus">選單庫</string>
+    <string name="pie_subtab_outer">外圈調整環</string>
+
+    <string name="pie_left_handle">左側邊緣把手</string>
+    <string name="pie_right_handle">右側邊緣把手</string>
+    <string name="pie_handle_width">把手寬度 (%1$d dp)</string>
+    <string name="pie_handle_height">把手高度 (%1$d dp)</string>
+    <string name="pie_handle_y">垂直位置 (%1$d%%)</string>
+    <string name="pie_handle_y_tip">預設中偏下以避開 One UI 側螢幕面板。</string>
+    <string name="pie_handle_alpha">把手透明度 (%1$d%%)</string>
+    <string name="pie_wheel_radius">輪盤半徑 (%1$d dp)</string>
+    <string name="pie_dead_zone">中心死區半徑 (%1$d dp)</string>
+    <string name="pie_haptics">觸覺回饋</string>
+    <string name="pie_ime_mode_title">鍵盤避讓模式</string>
+    <string name="pie_ime_shift">上移</string>
+    <string name="pie_ime_hide">隱藏</string>
+    <string name="pie_ime_ignore">不避讓</string>
+    <string name="pie_layer1_behavior_title">第二層展開時第一層表現</string>
+    <string name="pie_layer1_dim">弱化 (18%)</string>
+    <string name="pie_layer1_hide">暫時隱藏</string>
+    <string name="pie_trigger_mode_title">選單展開觸發方式</string>
+    <string name="pie_trigger_dwell">停留展開</string>
+    <string name="pie_trigger_release">放開鎖定點擊</string>
+    <string name="pie_dwell_ms">停留延遲 (%1$d ms)</string>
+
+    <string name="pie_independent_wheels">左右側輪盤獨立配置</string>
+    <string name="pie_editing_right">右側輪盤</string>
+    <string name="pie_editing_left">左側輪盤</string>
+    <string name="pie_add_slot">新增格子</string>
+    <string name="pie_reset_default">恢復預設</string>
+    <string name="pie_pick_slot_content">選擇動作或選單</string>
+    <string name="pie_slot_type_actions">單一動作</string>
+    <string name="pie_slot_type_menus">子選單</string>
+
+    <string name="pie_add_menu">＋ 新增自訂選單</string>
+    <string name="pie_menu_referenced">已被輪盤引用</string>
+    <string name="pie_menu_unreferenced">尚未掛載於輪盤</string>
+    <string name="pie_menu_rename">重新命名</string>
+    <string name="pie_menu_edit_items">編輯功能 (%1$d)</string>
+    <string name="pie_menu_add_item">＋ 新增功能</string>
+    <string name="pie_delete">刪除</string>
+    <string name="pie_save">儲存</string>
+    <string name="pie_close">關閉</string>
+
+    <string name="pie_outer_enable">啟用外圈調整環</string>
+    <string name="pie_outer_max_visible">同時顯示上限 (%1$d 條)</string>
+    <string name="pie_write_settings_status">修改系統設定（WRITE_SETTINGS）：%1$s</string>
+    <string name="pie_grant_write_settings">前往授權</string>
+    <string name="pie_vis_always">常駐顯示</string>
+    <string name="pie_vis_conditional">僅使用情境</string>
 </resources>
